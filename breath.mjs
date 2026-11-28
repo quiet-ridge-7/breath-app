@@ -1,0 +1,203 @@
+// breath.mjs — 追った点の動きから、呼吸の波と、1分あたりの回数を求める。画面を使わない、純粋な計算。
+export const BR = {          // ★ しきい値は、すべて仮の値。実際の結果を見て、調整する
+  fs: 10,                    // 1秒に10点に、ならす
+  lo: 0.1, hi: 40 / 60,      // 呼吸として扱う速さ(1分に 6〜40 回)
+  minSec: 25,                // これより短いと、回数を出さない
+  peakHalf: 0.035,           // 山の幅(±Hz)
+  qSel: 0.3,                 // 周期のはっきりした点とみなす、下限
+  topMax: 16,                // まとめるのに使う、点の向きの数(多くても)
+  minSel: 4,                 // これより少ないと、回数を出さない
+  peakMin: 0.45,             // まとめた波の、山のはっきり度の下限
+  speedMin: 0.42,            // 「動きの速さ」で見ても、同じ山があること(はっきり度の下限)。ゆっくりした、でたらめな揺れを、除くため
+  agreeMin: 0.5,             // 上位の点のうち、同じ回数を示す割合の下限
+  halfDiffMax: 4,            // 前半と後半の回数の差の上限(回/分)
+  movedMax: 0.25,            // 大きく動いた時間の割合の上限
+  ampMin: 0.02,              // 動きの大きさの下限(画素。標準偏差)
+  okMin: 0.8,                // 追えていたコマの割合が、これより少ない点は、使わない
+};
+
+export const REASONS = {
+  short: "測定が短すぎます",
+  moved: "大きく動いた時間が多すぎます",
+  none: "呼吸らしい動きが見つかりません",
+  weak: "波の周期が、はっきりしません",
+  agree: "点ごとの回数が、そろいません",
+  halves: "前半と後半の回数が、合いません",
+};
+
+const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+const std = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) * (v - m)))); };
+
+// ゆっくりした流れ(2次の曲線)を、取り除く
+export function detrend(v) {
+  const n = v.length;
+  if (n < 4) return v.map(() => 0);
+  const basis = [];
+  for (let d = 0; d < 3; d++) {
+    let b = Array.from({ length: n }, (_, i) => Math.pow((2 * i) / (n - 1) - 1, d));
+    for (const q of basis) { const c = b.reduce((s, x, i) => s + x * q[i], 0); b = b.map((x, i) => x - c * q[i]); }
+    const len = Math.hypot(...b) || 1;
+    basis.push(b.map((x) => x / len));
+  }
+  let out = v.slice();
+  for (const q of basis) { const c = out.reduce((s, x, i) => s + x * q[i], 0); out = out.map((x, i) => x - c * q[i]); }
+  return out;
+}
+
+// 周波数ごとの強さ(Hann 窓)。0.05〜1.0 Hz を、0.0025 Hz きざみで
+export function spectrum(v, fs = BR.fs) {
+  const n = v.length, f0 = 0.05, df = 0.0025, m = Math.round((1.0 - f0) / df) + 1;
+  const wv = v.map((x, i) => x * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / Math.max(1, n - 1))));
+  const freqs = new Array(m), power = new Array(m);
+  for (let k = 0; k < m; k++) {
+    const f = f0 + k * df, a = (2 * Math.PI * f) / fs, c = Math.cos(a), s = Math.sin(a);
+    let re = 0, im = 0, cr = 1, ci = 0;
+    for (let i = 0; i < n; i++) { re += wv[i] * cr; im += wv[i] * ci; const t = cr * c - ci * s; ci = cr * s + ci * c; cr = t; }
+    freqs[k] = f; power[k] = re * re + im * im;
+  }
+  return { freqs, power };
+}
+
+// 呼吸の速さの範囲の中の、いちばん高い山。範囲の端が高いだけ(山でない)なら、q = 0
+export function bandPeak(sp, opt = BR) {
+  const { freqs, power } = sp;
+  let best = -1, total = 0;
+  for (let k = 0; k < freqs.length; k++) {
+    if (freqs[k] < opt.lo - 1e-9 || freqs[k] > opt.hi + 1e-9) continue;
+    total += power[k];
+    if (best < 0 || power[k] > power[best]) best = k;
+  }
+  if (best < 0 || !(total > 0)) return { f: 0, q: 0 };
+  const isPeak = best > 0 && best < power.length - 1 && power[best] >= power[best - 1] && power[best] >= power[best + 1];
+  if (!isPeak) return { f: freqs[best], q: 0 };
+  let near = 0;
+  for (let k = 0; k < freqs.length; k++) if (freqs[k] >= opt.lo - 1e-9 && freqs[k] <= opt.hi + 1e-9 && Math.abs(freqs[k] - freqs[best]) <= opt.peakHalf) near += power[k];
+  return { f: freqs[best], q: near / total };
+}
+
+// 位置ではなく「動きの速さ」の強さ(速さ = 周波数 × 位置)。でたらめな揺れは、ゆっくりの側に強く出るが、これで、ならされる
+export const speedSpectrum = (sp) => ({ freqs: sp.freqs, power: sp.power.map((p, k) => p * sp.freqs[k] * sp.freqs[k]) });
+
+// 呼吸の速さの範囲だけを残す(周波数に分けて、範囲の外を捨てて、戻す)
+export function bandpass(v, fs = BR.fs, lo = BR.lo, hi = BR.hi) {
+  const n = v.length, out = new Array(n).fill(0);
+  const k0 = Math.max(1, Math.floor(((lo - 0.02) * n) / fs)), k1 = Math.min(Math.floor((n - 1) / 2), Math.ceil(((hi + 0.03) * n) / fs));
+  for (let k = k0; k <= k1; k++) {
+    const a = (2 * Math.PI * k) / n;
+    let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { re += v[i] * Math.cos(a * i); im += v[i] * Math.sin(a * i); }
+    for (let i = 0; i < n; i++) out[i] += (2 / n) * (re * Math.cos(a * i) + im * Math.sin(a * i));
+  }
+  return out;
+}
+
+// 大きく動いたコマの、前後1秒に、印を付ける
+function badFrames(samples) {
+  const bad = new Uint8Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const gap = i > 0 && samples[i].t - samples[i - 1].t > 1;   // 映像が1秒以上とまった
+    if (!samples[i].moved && !gap) continue;
+    for (let j = i; j >= 0 && samples[i].t - samples[j].t <= 1; j--) bad[j] = 1;
+    for (let j = i; j < samples.length && samples[j].t - samples[i].t <= 1; j++) bad[j] = 1;
+  }
+  return bad;
+}
+
+// 1つの点の、横(x)か縦(y)の動きを、1秒10点にならす。大きく動いた所の「段差」は、つながない(変化 0 とする)
+function channel(samples, bad, key, i, bins, fs) {
+  const t0 = samples[0].t, sum = new Float64Array(bins), cnt = new Float64Array(bins);
+  let level = 0, prev = null;
+  for (let k = 0; k < samples.length; k++) {
+    const s = samples[k], good = !bad[k] && s.ok[i];
+    if (good) { if (prev !== null) level += s[key][i] - prev; prev = s[key][i]; } else prev = null;
+    const b = Math.min(bins - 1, Math.floor((s.t - t0) * fs));
+    sum[b] += level; cnt[b] += 1;
+  }
+  const v = new Array(bins);
+  let last = -1;
+  for (let b = 0; b < bins; b++) {
+    if (!cnt[b]) continue;
+    v[b] = sum[b] / cnt[b];
+    for (let j = last + 1; j < b; j++) v[j] = last < 0 ? v[b] : v[last] + ((v[b] - v[last]) * (j - last)) / (b - last);
+    last = b;
+  }
+  for (let j = last + 1; j < bins; j++) v[j] = last < 0 ? 0 : v[last];
+  return v;
+}
+
+// samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved }]
+export function analyze(samples, opt = BR) {
+  const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
+  const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0 };
+  const fail = (reason, wave = [], bpm = null) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, fs: opt.fs, duration });
+  if (duration < 5) return fail("short");
+  const bad = badFrames(samples);
+  q.moved = bad.reduce((s, v) => s + v, 0) / samples.length;
+  const bins = Math.floor(duration * opt.fs) + 1, N = samples[0].x.length, chans = [];
+  for (let i = 0; i < N; i++) {
+    if (samples.reduce((s, f) => s + f.ok[i], 0) / samples.length < opt.okMin) continue;
+    for (const key of ["x", "y"]) {
+      const d = detrend(channel(samples, bad, key, i, bins, opt.fs));
+      if (std(d) < 1e-4) continue;   // まったく動かない
+      const sp = spectrum(d, opt.fs), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
+      chans.push({ d, f: pk.f, q: pk.q, sf: sv.f, sq: sv.q, key, i });
+    }
+  }
+  chans.sort((a, b) => b.q - a.q);
+  const sel = chans.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax);
+  q.used = sel.length;
+  if (sel.length < opt.minSel) return fail(duration < opt.minSec ? "short" : q.moved > opt.movedMax ? "moved" : "none");
+  // 向きをそろえて、まとめる(いちばん周期のはっきりした点を、手本にする)
+  const filtered = sel.map((c) => { const b = bandpass(c.d, opt.fs, opt.lo, opt.hi); return { ...c, b, sd: std(b) || 1 }; });
+  const ref = filtered[0], wave = new Array(bins).fill(0);
+  let wsum = 0, amp = 0;
+  for (const c of filtered) {
+    const sign = c.b.reduce((s, v, k) => s + v * ref.b[k], 0) >= 0 ? 1 : -1, w = c.q * c.q;
+    for (let k = 0; k < bins; k++) wave[k] += (sign * w * c.b[k]) / c.sd;
+    wsum += w; amp += c.sd;
+  }
+  for (let k = 0; k < bins; k++) wave[k] /= wsum || 1;
+  // まとめた波は「上向き = 画面の上」にそろえる(手本が縦の動きなら、符号を反対にする。画像の y は下向き)
+  if (ref.key === "y") for (let k = 0; k < bins; k++) wave[k] = -wave[k];
+  q.amp = amp / filtered.length;
+  const sp = spectrum(detrend(wave), opt.fs), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
+  q.peak = pk.q;
+  q.speed = Math.abs(sv.f - pk.f) <= opt.peakHalf ? sv.q : 0;
+  const bpm = pk.f * 60;
+  const top = chans.slice(0, Math.max(opt.minSel, Math.ceil(chans.length / 4)));
+  q.agree = top.filter((c) => c.sq > 0 && Math.abs(c.sf - pk.f) <= 0.04).length / top.length;
+  const half = Math.floor(bins / 2);
+  const a = bandPeak(spectrum(detrend(wave.slice(0, half)), opt.fs), opt), b = bandPeak(spectrum(detrend(wave.slice(bins - half)), opt.fs), opt);
+  q.halfA = a.q > 0 ? a.f * 60 : null; q.halfB = b.q > 0 ? b.f * 60 : null;
+  if (duration < opt.minSec) return fail("short", wave, bpm);
+  if (q.moved > opt.movedMax) return fail("moved", wave, bpm);
+  if (q.amp < opt.ampMin) return fail("none", wave, bpm);
+  if (q.peak < opt.peakMin || q.speed < opt.speedMin) return fail("weak", wave, bpm);
+  if (q.agree < opt.agreeMin) return fail("agree", wave, bpm);
+  if (q.halfA === null || q.halfB === null || Math.abs(q.halfA - q.halfB) > opt.halfDiffMax) return fail("halves", wave, bpm);
+  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, fs: opt.fs, duration };
+}
+
+// タップ(吸うたび)の時刻(秒)から、1分あたりの回数。3回未満、または10秒未満は、出さない
+export function tapRate(taps) {
+  if (taps.length < 3) return null;
+  const span = taps[taps.length - 1] - taps[0];
+  return span >= 10 ? ((taps.length - 1) / span) * 60 : null;
+}
+
+// 数値だけの CSV(映像は入らない)。tap の列は、タップの直後のコマに 1
+export function toCsv(samples, taps) {
+  if (!samples.length) return "";
+  const n = samples[0].x.length, head = ["time_s", "moved", "tap"];
+  for (let i = 0; i < n; i++) head.push("x" + i, "y" + i, "ok" + i);
+  const rows = [head.join(",")];
+  let k = 0;
+  for (const s of samples) {
+    let tap = 0;
+    while (k < taps.length && taps[k] <= s.t) { tap++; k++; }
+    const row = [s.t.toFixed(3), s.moved ? 1 : 0, tap];
+    for (let i = 0; i < n; i++) row.push(s.x[i].toFixed(4), s.y[i].toFixed(4), s.ok[i]);
+    rows.push(row.join(","));
+  }
+  return rows.join("\n") + "\n";
+}

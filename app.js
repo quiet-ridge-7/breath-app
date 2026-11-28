@@ -1,10 +1,13 @@
-// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点の表示。計算は guide.mjs と track.mjs。
+// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / measure / breath。
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
-import { FACE, NAMES, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { FACE, NAMES, LOCK, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
+import { analyze } from "./breath.mjs";
+import { MEASURE, KEYS, pointFilter, lineWarning, resultText } from "./measure.mjs";
 
-export const VERSION = "S3-襟7";
+export const VERSION = "M1";
+const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
@@ -19,7 +22,7 @@ const small = document.createElement("canvas"), sctx = small.getContext("2d", { 
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
 patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
+const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
@@ -34,7 +37,7 @@ async function startCamera() {
     try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false }); }
     catch (e) { if (e.name !== "OverconstrainedError") throw e; stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
     video.srcObject = stream;
-    stream.getVideoTracks()[0]?.addEventListener("ended", () => { state.camera = "カメラが止まりました。ページを読み込み直してください"; $("pause").disabled = true; showStatus(); });
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => { cancelMeasure("カメラが止まったので、中止しました"); state.camera = "カメラが止まりました。ページを読み込み直してください"; $("pause").disabled = true; showStatus(); });
     video.play().catch(() => {});
   } catch (e) { cameraError(e); } finally { clearTimeout(slow); }
 }
@@ -56,6 +59,7 @@ function ensureSize() {
   const w = video.videoWidth, h = video.videoHeight;
   if (!w || !h) return false;
   if (overlay.width !== w || overlay.height !== h) {
+    cancelMeasure("映像の大きさが変わったので、中止しました");
     overlay.width = w; overlay.height = h; state.areas = {}; state.sels = {}; state.lock = newLock();
     state.camera = "カメラが映っています(" + w + " × " + h + ")"; showStatus();
     $("pause").disabled = false;
@@ -190,7 +194,10 @@ function render() {
   }
   setText("counts", lines.join("\n"));
   showSkin();
-  if (video.srcObject) setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked }));
+  showBreath();
+  const m = state.measure;
+  if (m) setText("guide", "測定中 残り " + (m.remain ?? REC_SEC) + " 秒" + (m.away ? "\n大きく動いたか、顔が見えません" : "\n話さず、動かないでください"));
+  else if (video.srcObject) setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked }));
 }
 
 // 右の欄に、2つの枠の肌の割合を大きく出す(「首のあたり全体」の画面では隠す)
@@ -203,12 +210,110 @@ function showSkin() {
   }
 }
 
+// ---- 呼吸の測定(M1) ----
+const canMeasure = () => !state.measure && state.lock.locked && !state.paused && !state.wide;
+
+function drawWave(key, wave, fs = 10) {
+  const c = $(key === "neck" ? "waveNeck" : "waveNotch"), g = c.getContext("2d"), W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "13px sans-serif"; g.lineWidth = 1;
+  for (let s = 0; s <= REC_SEC; s += 10) { const x = (s / REC_SEC) * (W - 1); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillText(s + "秒", Math.min(W - 30, x + 3), H - 5); }
+  if (!wave?.length) return;
+  const sorted = wave.map(Math.abs).sort((a, b) => a - b), scale = sorted[Math.floor(sorted.length * 0.98)] || 1;
+  g.strokeStyle = FRAMES[key].color; g.lineWidth = 2.5; g.beginPath();
+  wave.forEach((v, i) => { const x = (i / fs / REC_SEC) * (W - 1), y = H / 2 - Math.max(-1.2, Math.min(1.2, v / scale)) * (H * 0.36); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+  g.stroke();
+}
+
+function showBreath() {
+  for (const [key, id] of [["neck", "brNeck"], ["notch", "brNotch"]]) {
+    const m = state.measure, t = m ? { main: "測定中", note: "使う点 " + m.boxes[key].count + " 個" } : resultText(state.last?.[key]);
+    setText(id, t.main); setText(id + "Note", t.note);
+  }
+  $("measure").disabled = !canMeasure();
+  $("measure").hidden = !!state.measure; $("cancel").hidden = !state.measure;
+  for (const id of ["pause", "slider", "wide"]) if (state.measure) $(id).disabled = true;
+}
+
+// 固定した2つの枠で、襟の線より上の点を選んで、測り始める
+function startMeasure() {
+  if (!canMeasure()) return;
+  const line = state.collar?.points.map((p) => ({ ...p })) || null, warning = lineWarning(line, state.collar?.sure);
+  const boxes = {};
+  for (const key of KEYS) {
+    const box = toBox(shown(key), overlay.width, overlay.height), cut = inflate(box, POINTS.margin, overlay.width, overlay.height);
+    const opt = { ...POINTS, ...MEASURE, minScore: state.minScore, accept: pointFilter(box, cut, line) };
+    const tracker = createTracker(grab(cut), cut.w, cut.h, opt);
+    boxes[key] = { box, cut, tracker, count: tracker.count, usable: tracker.count >= MEASURE.minPoints, samples: [], wave: [] };
+    state.sels[key] = { box, cut, tracker, area: { ...shown(key) }, at: performance.now(), points: tracker.positions() };
+  }
+  if (!KEYS.some((k) => boxes[k].usable)) {
+    setText("measureNote", "襟の線より上の点が少なくて、測れません(首 " + boxes.neck.count + " 個、胸骨上窩 " + boxes.notch.count + " 個)。つまみを右へ動かすか、光を当ててください");
+    state.sels = {}; return;
+  }
+  state.measure = { boxes, t0: null, shownAt: 0, turn: 0, warning, lastFrame: performance.now() };
+  state.last = null;
+  setText("measureNote", warning);
+  for (const key of KEYS) drawWave(key, []);
+}
+
+function endMeasure() {
+  state.measure = null; state.sels = {};
+  state.lock = state.lock.locked ? { ...state.lock, awaySince: null } : state.lock;
+  $("slider").disabled = false; $("wide").disabled = false; $("pause").disabled = false;
+  showBreath();
+}
+
+function cancelMeasure(message) {
+  if (!state.measure) return;
+  endMeasure(); setText("measureNote", message);
+}
+
+// 測定中の1コマ。枠は固定したまま。大きく動いた時や顔が見えない時は、印を付けて、計算から除く
+function measureFrame(now) {
+  const m = state.measure;
+  if (m.t0 === null) m.t0 = now;
+  m.lastFrame = performance.now();
+  const t = (now - m.t0) / 1000;
+  const { neck, notch } = state.areas;
+  const away = !neck || !notch || boxesShift(state.lock.fixed, { neck, notch }) > LOCK.releaseK;
+  for (const key of KEYS) {
+    const b = m.boxes[key], r = b.tracker.update(grab(b.cut));
+    if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away });
+    state.sels[key].points = b.tracker.positions();
+  }
+  if (t >= REC_SEC) {
+    const done = {};
+    for (const key of KEYS) {
+      const b = m.boxes[key];
+      done[key] = { count: b.count, result: b.usable ? analyze(b.samples) : null };
+      drawWave(key, done[key].result?.wave);
+    }
+    state.last = done; endMeasure();
+    setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
+    return;
+  }
+  // 途中の波形は、1秒ごとに、枠を交互に計算する(画面が重くならないように)
+  if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
+    m.shownAt = now;
+    const key = KEYS[m.turn++ % 2], b = m.boxes[key];
+    if (b.usable) drawWave(key, analyze(b.samples).wave);
+  }
+  m.remain = Math.ceil(REC_SEC - t); m.away = away;
+}
+
 function schedule() { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(onFrame); }
 
 function onFrame(now) {
   schedule();
   if (state.paused || video.readyState < 2 || !ensureSize()) return;
   if (state.model && now - state.detectAt >= DETECT_MS) detect(now);
+  if (state.measure) {
+    measureFrame(now);
+    if (now - state.collarAt >= COLLAR_MS) updateCollar(now);
+    render();
+    return;
+  }
   updateLock(now);
   for (const key of keys()) {
     const area = shown(key), sel = state.sels[key];
@@ -248,6 +353,9 @@ $("wide").addEventListener("change", () => {
 
 window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
+  measuring: !!state.measure,
+  measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
+  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
@@ -255,6 +363,12 @@ window.__breath2 = () => ({
     return [k, { area: { ...shown(k) }, skin: skinShare(k), selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];
   })),
 });
+$("measure").addEventListener("click", (e) => { e.currentTarget.blur(); startMeasure(); render(); });
+$("cancel").addEventListener("click", () => { cancelMeasure("中止しました"); render(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) cancelMeasure("画面が隠れたので、中止しました"); });
+setInterval(() => { if (state.measure && performance.now() - state.measure.lastFrame > 3000) cancelMeasure("映像が止まったので、中止しました"); }, 500);
+$("measure").textContent = "測定開始(" + REC_SEC + "秒)";
+for (const key of KEYS) drawWave(key, []);
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));
 $("wide").checked = false;
 showThreshold();

@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
-  <title>首の2つの枠(試作 S3)</title>
+  <title>首の動きで呼吸数(試作 M1)</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>首の2つの枠(試作 S3)</h1>
-    <p class="note">首と胸骨上窩の2つの枠を、顔の位置から推定して置き、固定する画面です。映像は保存も送信もしません。</p>
+    <h1>首の動きで呼吸数(試作 M1)</h1>
+    <p class="note">首と胸骨上窩の2つの枠で呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
   </header>
   <main>
     <section class="left">
@@ -21,10 +21,21 @@
         <canvas id="overlay"></canvas>
       </div>
       <p id="status">カメラを準備しています</p>
+      <h2 class="wave neck">首の波形</h2>
+      <canvas id="waveNeck" width="900" height="130"></canvas>
+      <h2 class="wave notch">胸骨上窩の波形</h2>
+      <canvas id="waveNotch" width="900" height="130"></canvas>
     </section>
     <section class="right">
       <p id="guide" aria-live="polite">カメラを準備しています</p>
-      <div id="skin">
+      <button id="measure" type="button" disabled>測定開始(60秒)</button>
+      <button id="cancel" type="button" hidden>中止</button>
+      <p id="measureNote" class="note">枠が固定されると、測定を始められます。</p>
+      <div id="breath" class="cards">
+        <div class="card neck"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
+        <div class="card notch"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
+      </div>
+      <div id="skin" class="cards">
         <div class="card neck"><span>首の肌</span><b id="skinNeck">—</b><small id="skinNeckNote"></small></div>
         <div class="card notch"><span>胸骨上窩の肌</span><b id="skinNotch">—</b><small id="skinNotchNote"></small></div>
       </div>

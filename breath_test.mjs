@@ -1,0 +1,135 @@
+// breath_test.mjs — 作り物の「点の動き」で、回数の計算を確かめる。  実行: node breath_test.mjs
+import { analyze, tapRate, toCsv, bandpass } from "./breath.mjs";
+import { createTracker, blur } from "./track.mjs";
+import { makeTexture, rand } from "./test_images.mjs";
+
+const failures = [];
+const check = (name, cond, detail = "") => { console.log((cond ? "OK " : "NG ") + name + (detail ? "  (" + detail + ")" : "")); if (!cond) failures.push(name); };
+const gauss = (r) => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+const info = (a) => (a.ok ? a.bpm.toFixed(2) + " 回/分" : "出さない: " + a.reason) + " 山" + a.quality.peak.toFixed(2) + " そろい" + a.quality.agree.toFixed(2);
+
+// 30点の動き。breath(t): 呼吸の動き(画素)。breathing の割合の点だけが、呼吸で動く
+function make({ seed = 1, sec = 60, N = 30, bpm = 15, amp = 0.15, noise = 0.05, pulse = 0, breathing = 0.7, walk = 0, shared = null, jitter = true, drift = 0 } = {}) {
+  const r = rand(seed), samples = [];
+  const gx = Array.from({ length: N }, () => (r() - 0.5) * 0.8), gy = Array.from({ length: N }, (_, i) => (i < N * breathing ? (0.5 + r() * 0.5) * (r() < 0.15 ? -1 : 1) : 0));
+  const wx = new Array(N).fill(0), wy = new Array(N).fill(0);
+  for (let t = 0; t < sec; t += (1 / 30) * (jitter ? 0.6 + r() * 0.8 : 1)) {
+    const b = shared ? shared(t) : bpm ? amp * Math.sin((2 * Math.PI * bpm * t) / 60) : 0;
+    const p = pulse * Math.sin(2 * Math.PI * 1.2 * t);
+    const x = [], y = [];
+    for (let i = 0; i < N; i++) {
+      wx[i] += walk * gauss(r); wy[i] += walk * gauss(r);
+      x.push(gx[i] * b + p * 0.5 + wx[i] + noise * gauss(r) + drift * t);
+      y.push(gy[i] * b + p + wy[i] + noise * gauss(r) + drift * t);
+    }
+    samples.push({ t, x, y, ok: new Array(N).fill(1), moved: false });
+  }
+  return samples;
+}
+
+for (const bpm of [8, 15, 22, 30]) {
+  const a = analyze(make({ seed: bpm, bpm, pulse: 0.1, drift: 0.005 }));
+  check(`B1 ${bpm} 回/分(脈・雑音・ゆっくりした流れ つき)を、±1 で当てる`, a.ok && Math.abs(a.bpm - bpm) <= 1, info(a));
+}
+{
+  const a = analyze(make({ seed: 4, bpm: 14, amp: 0.05, noise: 0.05 }));
+  check("B2 小さい動き(0.05 画素)でも、14 回/分を当てる", a.ok && Math.abs(a.bpm - 14) <= 1, info(a));
+}
+{
+  // 実際の呼吸に近い、周期と深さが、ばらつく波(±25%)
+  const bad = [];
+  for (let s = 1; s <= 12; s++) {
+    const r = rand(500 + s), path = [];
+    let ph = 0, f = 0.25, amp = 0.15;
+    for (let k = 0; k < 700; k++) {
+      const next = ph + (2 * Math.PI * f) / 10;
+      if (Math.sin(ph) < 0 && Math.sin(next) >= 0) { f = 0.25 * (1 + (r() - 0.5) * 0.5); amp = 0.15 * (0.6 + 0.8 * r()); }
+      ph = next; path.push(amp * Math.sin(ph) + 0.25 * amp * Math.sin(2 * ph));
+    }
+    const a = analyze(make({ seed: 400 + s, shared: (t) => path[Math.floor(t * 10)] }));
+    if (!a.ok || Math.abs(a.bpm - 15) > 2) bad.push(s + ": " + info(a));
+  }
+  check("B17 周期と深さが、ばらつく呼吸(12通り)を、15±2 回/分で当てる(失敗は1回まで)", bad.length <= 1, bad.join(" / "));
+}
+{
+  let given = [];
+  for (let s = 1; s <= 20; s++) { const a = analyze(make({ seed: 100 + s, bpm: 0 })); if (a.ok) given.push(s + ":" + a.bpm.toFixed(1)); }
+  check("B3 雑音だけ(20通り)では、一度も回数を出さない", given.length === 0, given.join(" "));
+}
+{
+  let given = [];
+  for (let s = 1; s <= 20; s++) { const a = analyze(make({ seed: 200 + s, bpm: 0, walk: 0.03 })); if (a.ok) given.push(s + ":" + a.bpm.toFixed(1)); }
+  check("B4 点がばらばらに、ふらふら動く(20通り)では、回数を出さない", given.length === 0, given.join(" "));
+}
+{
+  // すべての点が、同じ不規則な動き(頭が、でたらめに揺れる)
+  let given = [];
+  for (let s = 1; s <= 20; s++) {
+    const r = rand(300 + s); let v = 0, p = 0; const path = [];
+    for (let k = 0; k < 700; k++) { v = v * 0.7 + gauss(r) * 0.06; p = p * 0.97 + v; path.push(p); }
+    const a = analyze(make({ seed: 300 + s, shared: (t) => path[Math.floor(t * 10)] }));
+    if (a.ok) given.push(s + ":" + a.bpm.toFixed(1));
+  }
+  check("B5 全部の点が、同じ不規則な揺れ(20通り)でも、ほとんど回数を出さない(2回まで)", given.length <= 2, given.length + " 回: " + given.join(" "));
+}
+{
+  const still = make({ bpm: 0, noise: 0 });
+  const a = analyze(still);
+  check("B6 まったく動かない時は、回数を出さない", !a.ok && a.reason === "none", info(a));
+}
+{
+  const a = analyze(make({ sec: 15 }));
+  check("B7 15秒では、短すぎて、回数を出さない(波は作る)", !a.ok && a.reason === "short" && a.wave.length > 100, info(a));
+}
+{
+  // 20〜22秒に、大きな動き(段差 5 画素)
+  const s = make({ seed: 9, bpm: 18 });
+  for (const f of s) { if (f.t >= 20) { f.y = f.y.map((v) => v + 5); f.x = f.x.map((v) => v - 3); } if (f.t >= 20 && f.t < 20.1) f.moved = true; }
+  const a = analyze(s);
+  check("B8 一度の大きな動きは、取り除いて、18 回/分を当てる", a.ok && Math.abs(a.bpm - 18) <= 1, info(a));
+}
+{
+  const s = make({ seed: 9, bpm: 18 });
+  for (const f of s) if (f.t % 6 < 2) f.moved = true;
+  const a = analyze(s);
+  check("B9 大きく動いた時間が多いと、回数を出さない", !a.ok && a.reason === "moved", info(a));
+}
+{
+  const s = make({ seed: 11, shared: (t) => 0.15 * Math.sin(t < 30 ? (2 * Math.PI * 12 * t) / 60 : (2 * Math.PI * 24 * t) / 60) });
+  const a = analyze(s);
+  check("B10 前半 12・後半 24 回/分のように、大きく変わる時は、回数を出さない", !a.ok, info(a));
+}
+{
+  const s = make({ seed: 12, bpm: 16 });
+  for (const f of s) for (let i = 0; i < 6; i++) { f.ok[i] = 0; f.y[i] = 999; }
+  const a = analyze(s);
+  check("B11 見失った点は、使わない", a.ok && Math.abs(a.bpm - 16) <= 1, info(a));
+}
+{
+  // 画像 → 追跡 → 回数、を、通しで(縦に 0.3 画素、12 回/分。ざらつき つき)
+  const tex = makeTexture(), W = 200, H = 160, samples = [];
+  let tr = null;
+  for (let k = 0; k < 40 * 15; k++) {
+    const t = k / 15;
+    const img = blur(tex.render(W, H, { dy: 0.3 * Math.sin((2 * Math.PI * 12 * t) / 60), noise: 3, seed: k + 1 }), W, H);
+    if (!tr) tr = createTracker(img, W, H);
+    samples.push({ t, ...tr.update(img) });
+  }
+  const a = analyze(samples);
+  check("B12 画像から通しで: 12 回/分を、±1 で当てる", a.ok && Math.abs(a.bpm - 12) <= 1, info(a));
+}
+{
+  const n = 600, v = Array.from({ length: n }, (_, i) => Math.sin((2 * Math.PI * 0.25 * i) / 10) + Math.sin((2 * Math.PI * 1.2 * i) / 10));
+  const b = bandpass(v);
+  const err = Math.max(...b.map((x, i) => Math.abs(x - Math.sin((2 * Math.PI * 0.25 * i) / 10))));
+  check("B13 範囲の外の速さ(脈 72/分)は、波から除かれる", err < 0.05, err.toFixed(4));
+}
+check("B14 タップ: 5秒ごと7回 → 12 回/分", tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
+check("B15 タップが2回以下、または短すぎる時は、出さない", tapRate([1, 6]) === null && tapRate([1, 2, 3]) === null);
+{
+  const s = [{ t: 0, x: [0, 1], y: [2, 3], ok: [1, 0], moved: false }, { t: 0.5, x: [0.5, 1], y: [2, 3], ok: [1, 1], moved: true }];
+  const lines = toCsv(s, [0.2]).trim().split("\n");
+  check("B16 CSV: 見出し + コマの数。タップは、直後のコマに付く", lines.length === 3 && lines[0] === "time_s,moved,tap,x0,y0,ok0,x1,y1,ok1" && lines[2].startsWith("0.500,1,1,"), lines.join(" | "));
+}
+console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
+process.exit(failures.length ? 1 : 0);

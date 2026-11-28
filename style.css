@@ -29,7 +29,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .frame.notch { border-color: #ffab40; }
 .line { height: 3px; background: #00e5ff; vertical-align: middle; }
 [hidden] { display: none !important; }
-#skin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+#measureNote { min-height: 1.4em; }
+#cancel { background: var(--panel); }
+#pause { margin-top: 4px; }
+h2.wave { margin: 10px 0 4px; font-size: 14px; color: var(--blue); }
+h2.wave.notch { color: #ffab40; }
+#waveNeck, #waveNotch { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .card { padding: 4px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
 .card.notch { border-color: #ffab40; }
 .card span { display: block; font-size: 12px; }

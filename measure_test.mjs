@@ -1,0 +1,27 @@
+// measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText } from "./measure.mjs";
+import { TR, selectPoints, createTracker, blur } from "./track.mjs";
+import { makeTexture } from "./test_images.mjs";
+
+const failures = [];
+const check = (name, cond, detail = "") => { console.log((cond ? "OK " : "NG ") + name + (cond ? "" : "  <- " + detail)); if (!cond) failures.push(name); };
+const line = [{ x: 100, y: 200 }, { x: 150, y: 240 }, { x: 200, y: 200 }];
+check("M1 線の高さ: 間は直線でつなぎ、外は端の高さ。線がなければ null", lineAt(line, 125) === 220 && lineAt(line, 175) === 220 && lineAt(line, 50) === 200 && lineAt(line, 300) === 200 && lineAt(null, 1) === null && lineAt([], 1) === null);
+const box = { x: 120, y: 200, w: 60, h: 60 }, cut = { x: 106, y: 186, w: 88, h: 88 };
+const f = pointFilter(box, cut, line);
+check("M2 点は、枠の中で、線より上だけ", f(150 - cut.x, 230 - cut.y) && !f(150 - cut.x, 245 - cut.y) && !f(110 - cut.x, 202 - cut.y) && !f(150 - cut.x, 190 - cut.y));
+check("M3 線がない時は、枠の中なら使う", pointFilter(box, cut, null)(150 - cut.x, 255 - cut.y));
+{
+  const W = cut.w, H = cut.h, img = blur(makeTexture(3, 5, 50).render(W, H), W, H);
+  const opt = { ...TR, ...MEASURE, accept: f };
+  const pts = selectPoints(img, W, H, opt), tr = createTracker(img, W, H, opt);
+  const ok = (p) => f(p.x, p.y);
+  check("M4 点の選び方に条件を付けると、条件に合う点だけが選ばれて、追える", pts.length >= MEASURE.minPoints && pts.every(ok) && tr.count === pts.length && selectPoints(img, W, H, { ...TR, ...MEASURE }).some((p) => !ok(p)), pts.length + " 点");
+}
+check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lineWarning(null, false)) && /点線/.test(lineWarning(line, false)) && lineWarning(line, true) === "");
+{
+  const a = resultText({ count: 12, result: { ok: true, bpm: 15.04 } }), b = resultText({ count: 8, result: { ok: false, message: "波の周期が、はっきりしません" } }), c = resultText({ count: 2, result: null });
+  check("M6 結果の文: 回数、測り直し(理由)、点が少ない", a.main === "15.0 回/分" && /12 個/.test(a.note) && b.main === "測り直し" && /はっきりしません/.test(b.note) && c.main === "測れません" && /2 個/.test(c.note) && resultText(null).main === "—", JSON.stringify([a, b, c]));
+}
+console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
+process.exit(failures.length ? 1 : 0);

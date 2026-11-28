@@ -63,7 +63,7 @@ export function selectPoints(gray, w, h, opt = TR) {
     for (let x = m; x < w - m; x += 2) {
       const a = box(sxx, x, y) / area, c = box(syy, x, y) / area, b = box(sxy, x, y) / area;
       const score = (a + c - Math.sqrt((a - c) * (a - c) + 4 * b * b)) / 2;
-      if (score < opt.minScore) continue;
+      if (score < opt.minScore || (opt.accept && !opt.accept(x, y))) continue;   // accept: 点を選んでよい場所(任意)
       const key = Math.min(opt.grid - 1, Math.floor((x - m) / cw)) + "," + Math.min(opt.grid - 1, Math.floor((y - m) / ch));
       const cur = best.get(key);
       if (!cur || score > cur.score) best.set(key, { x, y, score });

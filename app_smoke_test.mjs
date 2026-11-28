@@ -74,6 +74,13 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
     window.__face = null;
     if (location.search.includes("fake=1")) window.__FACE_FAKE__ = { detectForVideo() { return { faceLandmarks: window.__face ? [window.__face] : [] }; } };
+    if (location.search.includes("gum=breath")) navigator.mediaDevices.getUserMedia = () => {
+      // 肌の色の模様(上)と青い服の模様(下)が、縦に 15回/分で ±0.8 画素ゆれる映像
+      const make = (rgb, seed) => { const t = document.createElement("canvas"); t.width = 640; t.height = 500; const g = t.getContext("2d"); let s = seed; for (let j = 0; j < 500; j += 5) for (let i = 0; i < 640; i += 5) { s = (s * 16807) % 2147483647; const k = 0.75 + (s % 1000) / 2000; g.fillStyle = "rgb(" + rgb.map((v) => Math.round(Math.min(255, v * k))).join(",") + ")"; g.fillRect(i, j, 5, 5); } return t; };
+      const skin = make([200, 150, 125], 11), cloth = make([50, 60, 90], 23);
+      const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d");
+      const draw = () => { const dy = 0.8 * Math.sin((2 * Math.PI * performance.now()) / 4000); x.drawImage(skin, 0, dy - 10); x.save(); x.beginPath(); x.moveTo(0, 189 + dy); x.lineTo(320, 285 + dy); x.lineTo(640, 189 + dy); x.lineTo(640, 480); x.lineTo(0, 480); x.clip(); x.drawImage(cloth, 0, dy - 10); x.restore(); };
+      draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (/gum=(collar|beige|gray|plain)/.test(location.search)) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const kind = /gum=(\\w+)/.exec(location.search)[1]; x.fillStyle = kind === "gray" || kind === "plain" ? "#b4b4b4" : "rgb(200,150,125)"; x.fillRect(0, 0, 640, 480); if (kind === "gray" || kind === "plain") { x.fillStyle = "rgb(200,150,125)"; x.fillRect(220, 20, 200, 185); } if (kind !== "plain") { x.fillStyle = kind === "beige" ? "rgb(165,125,105)" : kind === "gray" ? "#3c3c3c" : "rgb(50,60,90)"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
@@ -240,6 +247,41 @@ try {
   await setFace(null);
   await waitFor(`document.getElementById("skinNeck").textContent === "—" && document.getElementById("skinNotchNote").textContent === ""`, "顔が無い時は「—」", 8000);
   check("P5 顔が無い時は、「—」になる", true);
+
+  // ---- 呼吸の測定(M1) ----
+  const click = (id) => ev(`document.getElementById("${id}").click(); true`);
+  await load("?gum=breath&fake=1&sec=28");
+  await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(測定)");
+  check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線", 10000);
+  await sleep(500);
+  const before = await st();
+  await click("measure"); await sleep(1500);
+  const during = await st();
+  check("M2 開始すると、2つの枠の点が選ばれて、測定中になる", during.measuring && during.measure.neck.count >= 5 && during.measure.notch.count >= 5 && during.measure.neck.samples > 20 && /測定中 残り/.test(await text("#guide")), JSON.stringify(during.measure));
+  const lineY = (x) => 285 - Math.abs(x - 320) * 0.3;
+  check("M3 使う点は、襟の線より上で、枠の中だけ", ["neck", "notch"].every((k) => during.regions[k].points.every((p) => p.y < lineY(p.x) + 3 && p.y >= during.regions[k].box.y - 2 && p.y <= during.regions[k].box.y + during.regions[k].box.h + 2)), JSON.stringify(during.regions.notch.points.map((p) => [Math.round(p.x), Math.round(p.y)])));
+  check("M4 測定中は、止める・つまみ・全体の切り替えが使えず、「中止」が出る", await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`));
+  await click("cancel"); await sleep(300);
+  check("M5 中止すると、結果は出ず、元に戻る", !(await st()).measuring && (await st()).last === null && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("pause").disabled && !document.getElementById("slider").disabled`));
+  await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる", 8000);
+  await click("measure");
+  await waitFor(`!window.__breath2().measuring`, "測定の終わり", 45000);
+  const r = await st();
+  check("M6 首と胸骨上窩の両方で、15 ± 1 回/分", r.last.neck.ok && r.last.notch.ok && Math.abs(r.last.neck.bpm - 15) <= 1 && Math.abs(r.last.notch.bpm - 15) <= 1, JSON.stringify(r.last));
+  check("M7 結果と使った点の数が、右の欄に出る", /^1[456]\.\d 回\/分$/.test(await text("#brNeck")) && /^1[456]\.\d 回\/分$/.test(await text("#brNotch")) && /使った点 \d+ 個/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
+  const waves = await ev(`["waveNeck","waveNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
+  check("M8 2つの波形が描かれる", waves.every((n) => n > 500), JSON.stringify(waves));
+  check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
+  await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
+  await click("measure"); await sleep(4000);
+  await setFace(null); await sleep(12000);
+  check("M10 途中で顔が見えなくなっても、枠は固定したまま、測定は続く", (await st()).measuring && (await st()).locked && /顔が見えません/.test(await text("#guide")));
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`!window.__breath2().measuring`, "測定の終わり(2)", 30000);
+  const r2 = await st();
+  check("M11 動いた・見えない時間が多いと、回数を出さず「測り直し」と理由", !r2.last.neck.ok && !r2.last.notch.ok && r2.last.neck.reason === "moved" && (await text("#brNeck")) === "測り直し" && /大きく動いた/.test(await text("#brNeckNote")), JSON.stringify(r2.last));
 
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
