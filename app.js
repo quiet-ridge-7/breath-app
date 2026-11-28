@@ -2,9 +2,9 @@
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
-import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, smoothLine } from "./collar.mjs";
+import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 
-export const VERSION = "S3-襟3";
+export const VERSION = "S3-襟4";
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
@@ -151,6 +151,9 @@ function updateLock(now) {
   if (was !== state.lock.locked) state.sels = {};
 }
 
+// 枠の肌の割合(襟の線より上の面積の割合)。2つの枠の画面だけ
+const skinShare = (key) => (key === "wide" || !shown(key) ? null : shareAbove(shown(key), state.collar?.points));
+
 function drawFrame(key, area, k) {
   const f = FRAMES[key], locked = state.lock.locked;
   octx.strokeStyle = f.color; octx.lineWidth = (locked ? 5 : 2.5) * k; octx.setLineDash(f.dash ? [10 * k, 6 * k] : []);
@@ -158,7 +161,8 @@ function drawFrame(key, area, k) {
   // 映像は左右反転して見せるので、文字は、あらかじめ反転して描く(画面では、枠の左端から、読める向きで出る)
   // 胸骨上窩の文字は、枠の下に出す(上の首の枠と重ならないように)
   octx.save(); octx.translate(area.x + area.w, key === "notch" ? area.y + area.h + 16 * k : area.y - 5 * k); octx.scale(-1, 1);
-  octx.font = "bold " + Math.round(15 * k) + "px sans-serif"; octx.fillStyle = f.color; octx.fillText(f.label + (locked ? "(固定)" : ""), 0, 0); octx.restore();
+  octx.font = "bold " + Math.round(15 * k) + "px sans-serif"; octx.fillStyle = f.color; const share = skinShare(key);
+  octx.fillText(f.label + (share === null ? "" : " " + shareText(share, state.collar.sure)) + (locked ? "(固定)" : ""), 0, 0); octx.restore();
 }
 
 function render() {
@@ -177,7 +181,7 @@ function render() {
     }
     const c = sel ? countPoints(sel.points) : null;
     if (area) regions.push({ key, area, box: toBox(area, overlay.width, overlay.height), counts: c });
-    lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—"));
+    lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—") + (key === "wide" ? "" : " / 肌 " + shareText(skinShare(key), state.collar?.sure)));
   }
   drawCollar(k);
   if (!state.wide) lines.push(collarText(state.collar));
@@ -238,7 +242,7 @@ window.__breath2 = () => ({
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
     const s = state.sels[k];
-    return [k, { area: { ...shown(k) }, selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];
+    return [k, { area: { ...shown(k) }, skin: skinShare(k), selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];
   })),
 });
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));

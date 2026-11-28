@@ -181,6 +181,24 @@ export function collarText(c) {
   return "襟の線: 参考(点線。条件に合っていません)" + (ratio ? "\n" + ratio : "") + "\n理由: " + c.why.join("、");
 }
 
+// 枠の「肌の割合」= 襟の線より上にある面積 ÷ 枠の面積(色は使わない)。
+//   line: 線の点 [{ x, y }](x の小さい順)。線の横の範囲の外は、端の高さを使う。線が無ければ null
+export function shareAbove(area, line, steps = 60) {
+  if (!area || !line?.length) return null;
+  let j = 0, sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const x = area.x + ((i + 0.5) * area.w) / steps;
+    while (j < line.length - 2 && line[j + 1].x < x) j++;
+    const a = line[j], b = line[Math.min(j + 1, line.length - 1)];
+    const t = b.x > a.x ? Math.min(1, Math.max(0, (x - a.x) / (b.x - a.x))) : 0;
+    sum += Math.min(1, Math.max(0, (a.y + (b.y - a.y) * t - area.y) / area.h));
+  }
+  return sum / steps;
+}
+
+// 肌の割合の文。sure が false(点線)の時は「参考」を付ける
+export const shareText = (share, sure) => (share === null ? "—" : Math.round(share * 100) + "%" + (sure ? "" : "(参考)"));
+
 // 前の線と、なめらかにつなぐ(大きく変わった時は、そのまま移る)
 export function smoothLine(prev, next, a = 0.5, jump = 6) {
   if (!next) return null;

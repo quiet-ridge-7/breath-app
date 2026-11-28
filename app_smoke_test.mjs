@@ -222,6 +222,19 @@ try {
   const solid = await painted();
   check("E8 条件に合う時は実線、合わない時は点線で描く", solid > 0.85 && dashed < 0.8 && dashed > 0.2, JSON.stringify([solid, dashed]));
 
+  // ---- 枠の肌の割合 ----
+  await open("collar");
+  await setFace({ cx: 320, top: 80, h: 160, w: 120 });
+  await waitFor(`window.__breath2().locked && Math.abs(window.__breath2().regions.neck.area.y - 237.6) < 3`, "枠の移動", 8000);
+  await sleep(800);
+  const sh = await st(), ct = await text("#counts");
+  check("P1 襟の線の上下で、肌の割合が出る(首はほぼ全部が線より上、胸骨上窩は一部だけ)", sh.collarInfo.sure && sh.regions.neck.skin >= 0.85 && sh.regions.notch.skin > 0.2 && sh.regions.notch.skin < 0.6, JSON.stringify([sh.regions.neck.skin, sh.regions.notch.skin]));
+  check("P2 右の欄に、2つの枠の肌の割合が出る", ct.includes("肌 " + Math.round(sh.regions.neck.skin * 100) + "%") && (ct.match(/ \/ 肌 \d+%/g) || []).length === 2, ct);
+  await open("gray");
+  check("P3 点線(参考)の時は、「参考」と付ける", (await text("#counts")).match(/肌 \d+%\(参考\)/g)?.length === 2, await text("#counts"));
+  await toggle(true); await sleep(300);
+  check("P4 「首のあたり全体」の画面では、肌の割合は出さない", !/ 肌 /.test((await text("#counts")).split("\n")[0]));
+
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
   check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));

@@ -1,5 +1,5 @@
 // collar_test.mjs — 作り物の画像で、襟の線の検出を確かめる。  実行: node collar_test.mjs
-import { COLLAR, SKIN, collarArea, findCollar, findCollarWithSkin, skinReference, skinMap, collarText, smoothLine } from "./collar.mjs";
+import { COLLAR, SKIN, collarArea, findCollar, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { twoBoxes } from "./guide.mjs";
 import { blur, toGray } from "./track.mjs";
 import { makeTexture, rand } from "./test_images.mjs";
@@ -97,6 +97,19 @@ const run = (color, r = ref) => { const d = rgbScene(color); return findCollarWi
   const nr = run((x, y) => (y < vee(x) ? GRAY : BLUE), null);
   check("S10 肌の見本が無い時は、明るさだけで探して「noref」とする", nr.mode === "noref" && err(nr, vee) <= 3, nr.mode);
   check("S11 画面の文", /探せません/.test(collarText(null)) && /線の上の肌 90% \/ 下の肌 5%/.test(collarText({ mode: "skin", above: 0.9, below: 0.05 })) && /下も肌の色/.test(collarText({ mode: "similar", above: 0.9, below: 0.9 })) && /見本が取れない/.test(collarText({ mode: "noref", above: null, below: null })) && /参考\(点線/.test(collarText({ mode: "guess", above: 0.2, below: 0.1, why: ["理由A", "理由B"] })) && /理由A、理由B/.test(collarText({ mode: "guess", above: null, below: null, why: ["理由A", "理由B"] })));
+}
+// ---- 枠の肌の割合(線より上の面積) ----
+{
+  const flat = (y) => [{ x: 0, y }, { x: 100, y }, { x: 200, y }], box = { x: 50, y: 100, w: 60, h: 40 };
+  const near = (a, b, t = 0.01) => Math.abs(a - b) <= t;
+  check("P1 水平の線: 真ん中 = 50%、4分の1 = 25%、枠より上 = 0%、枠より下 = 100%", near(shareAbove(box, flat(120)), 0.5) && near(shareAbove(box, flat(110)), 0.25) && shareAbove(box, flat(60)) === 0 && shareAbove(box, flat(300)) === 1);
+  const slope = [{ x: 50, y: 100 }, { x: 110, y: 140 }];
+  check("P2 斜めの線(角から角) = 50%", near(shareAbove(box, slope), 0.5), String(shareAbove(box, slope)));
+  const vline = Array.from({ length: 121 }, (_, i) => ({ x: 20 + i, y: 140 - Math.abs(20 + i - 80) * (2 / 3) }));
+  check("P3 V字の線: 面積どおり(75%)", near(shareAbove(box, vline), 0.75, 0.02), String(shareAbove(box, vline)));
+  const short = [{ x: 70, y: 110 }, { x: 90, y: 130 }];
+  check("P4 線が枠より狭い所は、端の高さを使う", near(shareAbove(box, short), (0.25 * 20 + 0.5 * 20 + 0.75 * 20) / 60), String(shareAbove(box, short)));
+  check("P5 線や枠が無い時は null。文は「—」。点線の時は「参考」", shareAbove(box, null) === null && shareAbove(box, []) === null && shareAbove(null, flat(1)) === null && shareText(null, true) === "—" && shareText(0.924, true) === "92%" && shareText(0.45, false) === "45%(参考)");
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);
