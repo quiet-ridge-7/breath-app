@@ -41,6 +41,14 @@ h2.wave.notch { color: #ffab40; }
 .card span { display: block; font-size: 12px; }
 .card b { display: block; font-size: 24px; line-height: 1.2; }
 .card small { display: block; min-height: 1.4em; font-size: 12px; color: var(--sub); }
+#compare { margin: 0 0 12px; }
+#compare .head { margin: 0 0 6px; font-weight: bold; font-size: 14px; }
+#compare table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+#compare th, #compare td { border: 1px solid var(--line); padding: 3px 4px; text-align: left; vertical-align: top; }
+#compare td { white-space: pre-line; font-weight: bold; }
+#compare .spec { margin: 4px 0 2px; font-size: 12px; color: var(--blue); }
+#compare .spec.notch { color: #ffab40; }
+#specNeck, #specNotch { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .check { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }

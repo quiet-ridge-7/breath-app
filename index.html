@@ -43,6 +43,21 @@
         <div class="card neck"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
         <div class="card notch"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
       </div>
+      <div id="compare" class="panel">
+        <p class="head">方法の比較(回/分。測定の後に出ます)</p>
+        <table>
+          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th></tr></thead>
+          <tbody>
+            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td></tr>
+            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td></tr>
+          </tbody>
+        </table>
+        <p class="note">下のグラフは平均したスペクトルです。山の位置が回数です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド。</p>
+        <p class="spec neck">首</p>
+        <canvas id="specNeck" width="600" height="150"></canvas>
+        <p class="spec notch">胸骨上窩</p>
+        <canvas id="specNotch" width="600" height="150"></canvas>
+      </div>
       <div id="skin" class="cards">
         <div class="card neck"><span>首の肌</span><b id="skinNeck">—</b><small id="skinNeckNote"></small></div>
         <div class="card notch"><span>胸骨上窩の肌</span><b id="skinNotch">—</b><small id="skinNotchNote"></small></div>

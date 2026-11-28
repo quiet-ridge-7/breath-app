@@ -69,6 +69,15 @@ export function pyramidText(total, result = null) {
   return rate + "。" + note + detail;
 }
 
+// 比較の表の1マス(首と上窩の2行)。last: 測定の結果(なければ null)。method: 方法の名前。row: "now"(今の判定)か "avg"(スペクトル平均)
+export function compareText(last, method, row) {
+  if (!last) return "—";
+  return KEYS.map((key) => {
+    const result = last[key]?.[method], r = row === "avg" ? result?.avg : result;
+    return (key === "neck" ? "首 " : "上窩 ") + (!result ? "測れません" : r?.ok ? r.bpm.toFixed(1) : "測り直し");
+  }).join("\n");
+}
+
 // 1つの枠の結果を、画面の文にする。entry: { count, result }
 export function resultText(entry) {
   if (!entry) return { main: "—", note: "" };

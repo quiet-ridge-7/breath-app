@@ -15,6 +15,8 @@ export const BR = {          // ★ しきい値は、すべて仮の値。実�
   ampMin: 0.02,              // 動きの大きさの下限(画素。標準偏差)
   okMin: 0.8,                // 追えていたコマの割合が、これより少ない点は、使わない
   allBad: 0.9,               // 除く区間がこれ以上の時は、除かずに計算した「参考」の波だけを作る
+  avgPeakMin: 0.3,           // 平均したスペクトルの、山のはっきり度の下限
+  avgSpeedMin: 0.3,          // 同じく「動きの速さ」で見た、下限
 };
 
 export const REASONS = {
@@ -153,18 +155,55 @@ function candidates(samples, bad, bins, opt) {
       const d = detrend(channel(samples, bad, key, i, bins, opt.fs));
       if (std(d) < 1e-4) continue;   // まったく動かない
       const sp = spectrum(d, opt.fs), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
-      chans.push({ d, f: pk.f, q: pk.q, sf: sv.f, sq: sv.q, key, i });
+      chans.push({ d, sp, f: pk.f, q: pk.q, sf: sv.f, sq: sv.q, key, i });
     }
   }
   chans.sort((a, b) => b.q - a.q);
   return { chans, tracked };
 }
 
+// 候補ごとの周期の強さ(スペクトル)を、大きさをそろえて平均する。周期のはっきりした候補ほど、重くする。
+// 波を足さないので、上下が逆の動きや、時間のずれた動きも、打ち消し合わない
+export function averageSpectrum(list, opt = BR) {
+  let freqs = [], power = null, wsum = 0;
+  for (const c of list) {
+    const sp = c.sp;
+    let total = 0;
+    for (let k = 0; k < sp.freqs.length; k++) if (sp.freqs[k] >= opt.lo - 1e-9 && sp.freqs[k] <= opt.hi + 1e-9) total += sp.power[k];
+    if (!(total > 0)) continue;
+    const w = Math.max(c.q, 0.05) ** 2;
+    if (!power) { freqs = sp.freqs; power = new Array(freqs.length).fill(0); }
+    for (let k = 0; k < freqs.length; k++) power[k] += (w * sp.power[k]) / total;
+    wsum += w;
+  }
+  if (power) for (let k = 0; k < power.length; k++) power[k] /= wsum;
+  return { freqs, power: power || [] };
+}
+
+// 平均したスペクトルで、回数を判定する。reference: 除かずに計算した時など、回数を出さない
+function judgeAverage(chans, bins, duration, moved, reference, opt) {
+  const sp = averageSpectrum(chans, opt), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
+  const part = (from, to) => {
+    const list = chans.map((c) => { const half = spectrum(detrend(c.d.slice(from, to)), opt.fs); return { sp: half, q: c.q }; });
+    const p = bandPeak(averageSpectrum(list, opt), opt);
+    return p.q > 0 ? p.f * 60 : null;
+  };
+  const half = Math.floor(bins / 2), halfA = chans.length ? part(0, half) : null, halfB = chans.length ? part(bins - half, bins) : null;
+  const top = chans.slice(0, opt.topMax), amp = mean(top.map((c) => std(bandpass(c.d, opt.fs, opt.lo, opt.hi))));
+  const speed = Math.abs(sv.f - pk.f) <= opt.peakHalf ? sv.q : 0;
+  const reason = reference ? "moved" : !chans.length ? "none" : duration < opt.minSec ? "short" : moved > opt.movedMax ? "moved"
+    : amp < opt.ampMin ? "none" : pk.q < opt.avgPeakMin || speed < opt.avgSpeedMin ? "weak"
+      : halfA === null || halfB === null || Math.abs(halfA - halfB) > opt.halfDiffMax ? "halves" : null;
+  return { ok: !reason, bpm: reason ? null : pk.f * 60, reason, message: reason ? REASONS[reason] : "", peak: pk.q, speed, halfA, halfB, reference, spectrum: sp };
+}
+
 // samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved, (away, jumped, mostlyLost) }]
+// opt.average を指定すると、返り値の avg に、スペクトルを平均した判定を付ける
 export function analyze(samples, opt = BR) {
   const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
   const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0, tracked: 0, causes: null, unfiltered: false };
-  const fail = (reason, wave = [], bpm = null, reference = false) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, reference, fs: opt.fs, duration });
+  let avg = null;
+  const fail = (reason, wave = [], bpm = null, reference = false) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, reference, avg, fs: opt.fs, duration });
   if (duration < 5) return fail("short");
   const bad = badFrames(samples);
   q.moved = bad.reduce((s, v) => s + v, 0) / samples.length;
@@ -180,8 +219,10 @@ export function analyze(samples, opt = BR) {
     const raw = candidates(samples, new Uint8Array(samples.length), bins, opt).chans;
     const good = raw.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax), pool = good.length >= opt.minSel ? good : raw.slice(0, opt.minSel);
     q.unfiltered = pool.length > 0;
+    if (opt.average) avg = judgeAverage(raw, bins, duration, q.moved, true, opt);
     return fail(duration < opt.minSec ? "short" : "moved", pool.length ? combine(pool, bins, opt).wave : [], null, pool.length > 0);
   }
+  if (opt.average) avg = judgeAverage(chans, bins, duration, q.moved, false, opt);
   if (sel.length < opt.minSel) {
     // 足りない時も、良い順に使って「参考」の波を作る(回数は出さない)
     const pool = chans.slice(0, opt.minSel);
@@ -204,7 +245,7 @@ export function analyze(samples, opt = BR) {
   if (q.peak < opt.peakMin || q.speed < opt.speedMin) return fail("weak", wave, bpm);
   if (q.agree < opt.agreeMin) return fail("agree", wave, bpm);
   if (q.halfA === null || q.halfB === null || Math.abs(q.halfA - q.halfB) > opt.halfDiffMax) return fail("halves", wave, bpm);
-  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, fs: opt.fs, duration };
+  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, avg, fs: opt.fs, duration };
 }
 
 // タップ(吸うたび)の時刻(秒)から、1分あたりの回数。3回未満、または10秒未満は、出さない

@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -42,6 +42,11 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   const idle = pyramidText(null), few = pyramidText(3), wait = pyramidText(900), good = pyramidText(900, res());
   const ref = pyramidText(900, res({ ok: false, message: "大きく動いた時間が多すぎます", reference: true, quality: { used: 0, moved: 1, unfiltered: true, causes: { away: 1 } } }));
   check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^回数: 15\.0 回\/分。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%\(顔のずれのコマ 5%\)/.test(good) && /^回数: 測り直し\(大きく動いた時間が多すぎます\)。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
+}
+{
+  const last = { neck: { result: { ok: true, bpm: 15.04, avg: { ok: false } }, pyr: null }, notch: { result: { ok: false, avg: { ok: true, bpm: 12 } }, pyr: { ok: true, bpm: 20, avg: null } } };
+  const t = [compareText(null, "result", "now"), compareText(last, "result", "now"), compareText(last, "result", "avg"), compareText(last, "pyr", "now"), compareText(last, "pyr", "avg")];
+  check("M10 比較の表のマス: 回数、測り直し、測れません、未測定", t[0] === "—" && t[1] === "首 15.0\n上窩 測り直し" && t[2] === "首 測り直し\n上窩 12.0" && t[3] === "首 測れません\n上窩 20.0" && t[4] === "首 測れません\n上窩 測り直し", JSON.stringify(t));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

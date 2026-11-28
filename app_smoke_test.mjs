@@ -279,6 +279,11 @@ try {
   check("M15 ピラミッドでも、首と胸骨上窩の両方で 15 ± 1 回/分", r.last.neck.pyr.ok && r.last.notch.pyr.ok && Math.abs(r.last.neck.pyr.bpm - 15) <= 1 && Math.abs(r.last.notch.pyr.bpm - 15) <= 1 && pyr.every((t) => /^回数: 1[456]\.\d 回\/分。対象の画素/.test(t)), JSON.stringify([r.last.neck.pyr, r.last.notch.pyr, pyr]));
   const pyrWaves = await ev(`["pyrNeck","pyrNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M16 ピラミッドの2つの波形も描かれる", pyrWaves.every((n) => n > 500), JSON.stringify(pyrWaves));
+  const table = {};
+  for (const id of ["cNowWave", "cNowPyr", "cAvgWave", "cAvgPyr"]) table[id] = await text("#" + id);
+  check("M18 比較の表の4マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\n?上窩 1[456]\.\d$/.test(t)), JSON.stringify(table));
+  const specs = await ev(`["specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, green = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 220 && d[i + 1] > 220 && d[i + 2] > 220) white++; if (d[i + 1] > 180 && d[i] < 120 && d[i + 2] < 180) green++; } return [white, green]; })`);
+  check("M19 スペクトルのグラフに、点とピラミッドの線が描かれる", specs.every(([w, g]) => w > 100 && g > 100), JSON.stringify(specs));
   check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
   await click("measure"); await sleep(4000);
@@ -303,6 +308,7 @@ try {
 
   await load("?gum=deny&fake=1");
   check("M17 ピラミッドの欄も、測定の前は「測定していません」", (await text("#pyrNeckNote")) === "測定していません" && (await text("#pyrNotchNote")) === "測定していません");
+  check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgPyr")) === "—");
   check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
   check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));

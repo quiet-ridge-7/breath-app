@@ -110,7 +110,7 @@ export function createPyramid(w, h, accept, opt = PYR) {
     const { chosen, counts } = pick(frames);
     const ok = new Uint8Array(chosen.length).fill(1);
     const samples = frames.map((f) => ({ t: f.t, v: chosen.map((j) => f.v[j]), ok, moved: f.away, away: f.away }));
-    return { ...analyze(samples, { ...BR, keys: ["v"] }), pixels: { total, used: chosen.length, levels: counts } };
+    return { ...analyze(samples, { ...BR, keys: ["v"], average: true }), pixels: { total, used: chosen.length, levels: counts } };
   }
 
   return { total, usable, add, result, get frames() { return done.length + (bin ? 1 : 0); } };

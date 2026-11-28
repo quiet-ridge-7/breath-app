@@ -3,11 +3,11 @@ import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
-import { analyze } from "./breath.mjs";
+import { BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
-import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText } from "./measure.mjs";
+import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText } from "./measure.mjs";
 
-export const VERSION = "M1-5";
+export const VERSION = "M1-6";
 const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
@@ -234,7 +234,34 @@ function drawWave(key, result, kind = "wave") {
   g.stroke();
 }
 
+// 比べる方法。result: 測定の結果の中の名前。color: スペクトルのグラフの線の色
+const METHODS = [{ result: "result", id: "Wave", color: "#ffffff" }, { result: "pyr", id: "Pyr", color: "#3ddc84" }];
+
+// 平均したスペクトル(毎分 3〜45 回)。方法ごとに、範囲の中のいちばん高い所を、同じ高さにそろえて重ねる
+const SPEC = { from: 3, to: 45 };
+function drawSpectrum(key) {
+  const c = $(key === "neck" ? "specNeck" : "specNotch"), g = c.getContext("2d"), W = c.width, H = c.height;
+  const px = (bpm) => ((bpm - SPEC.from) / (SPEC.to - SPEC.from)) * (W - 1);
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "16px sans-serif"; g.lineWidth = 1;
+  for (let b = 10; b <= 40; b += 10) { g.beginPath(); g.moveTo(px(b), 0); g.lineTo(px(b), H); g.stroke(); g.fillText(b + "回", px(b) + 3, H - 5); }
+  for (const method of METHODS) {
+    const avg = state.last?.[key]?.[method.result]?.avg;
+    if (!avg?.spectrum.power.length) continue;
+    const pts = avg.spectrum.freqs.map((f, k) => ({ bpm: f * 60, p: avg.spectrum.power[k] })).filter((p) => p.bpm >= SPEC.from && p.bpm <= SPEC.to);
+    const top = Math.max(...pts.filter((p) => p.bpm >= BR.lo * 60 && p.bpm <= BR.hi * 60).map((p) => p.p)) || 1;
+    g.strokeStyle = method.color; g.lineWidth = 2; g.setLineDash(avg.reference ? [6, 5] : []); g.beginPath();
+    pts.forEach((p, i) => { const x = px(p.bpm), y = H - 22 - Math.min(1.05, p.p / top) * (H - 30); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+    g.stroke(); g.setLineDash([]);
+  }
+}
+
+function showCompare() {
+  for (const method of METHODS) for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"]]) setText(name + method.id, compareText(state.last, method.result, row));
+}
+
 function showBreath() {
+  showCompare();
   for (const [key, id] of [["neck", "brNeck"], ["notch", "brNotch"]]) {
     const m = state.measure, t = m ? { main: "測定中", note: "使う点 " + m.boxes[key].count + " 個" } : resultText(state.last?.[key]);
     setText(id, t.main); setText(id + "Note", t.note);
@@ -267,6 +294,7 @@ function startMeasure() {
   }
   state.measure = { boxes, t0: null, shownAt: 0, turn: 0, warning, lastFrame: performance.now() };
   state.last = null;
+  for (const key of KEYS) drawSpectrum(key);
   setText("measureNote", warning);
 }
 
@@ -318,7 +346,7 @@ async function finishMeasure(m) {
     if (state.measure !== m) return;
     const [key, kind] = steps[i], b = m.boxes[key];
     if (kind === "wave") {
-      const r = (done[key].result = b.usable ? analyze(b.samples) : null);
+      const r = (done[key].result = b.usable ? analyze(b.samples, { ...BR, average: true }) : null);
       drawWave(key, r); showWaveNote(key, waveText(b.count, r));
     } else {
       const r = (done[key].pyr = b.pyr.usable ? b.pyr.result() : null);
@@ -326,6 +354,7 @@ async function finishMeasure(m) {
     }
   }
   state.last = done; endMeasure();
+  for (const key of KEYS) drawSpectrum(key);
   setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
   render();
 }
@@ -383,7 +412,7 @@ window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure,
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
-  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
+  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
@@ -396,7 +425,8 @@ $("cancel").addEventListener("click", () => { cancelMeasure("中止しました"
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelMeasure("画面が隠れたので、中止しました"); });
 setInterval(() => { if (state.measure && performance.now() - state.measure.lastFrame > 3000) cancelMeasure("映像が止まったので、中止しました"); }, 500);
 $("measure").textContent = "測定開始(" + REC_SEC + "秒)";
-for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(null)); drawWave(key, null, "pyr"); showWaveNote(key, pyramidText(null), "pyr"); }
+for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(null)); drawWave(key, null, "pyr"); showWaveNote(key, pyramidText(null), "pyr"); drawSpectrum(key); }
+showCompare();
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));
 $("wide").checked = false;
 showThreshold();

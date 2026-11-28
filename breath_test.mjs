@@ -1,5 +1,5 @@
 // breath_test.mjs — 作り物の「点の動き」で、回数の計算を確かめる。  実行: node breath_test.mjs
-import { analyze, tapRate, toCsv, bandpass } from "./breath.mjs";
+import { BR, analyze, tapRate, toCsv, bandpass } from "./breath.mjs";
 import { createTracker, blur } from "./track.mjs";
 import { makeTexture, rand } from "./test_images.mjs";
 
@@ -151,7 +151,32 @@ for (const bpm of [8, 15, 22, 30]) {
   const a = analyze(s);
   check("B22 1.5秒に1コマの飛びでも、前後1秒を除くので、全部が除かれる(内訳は小さい割合)", a.quality.moved > 0.99 && a.quality.causes.jumped < 0.05 && a.quality.causes.jumped > 0 && a.quality.causes.away === 0 && a.reference, JSON.stringify(a.quality.causes) + " 除く " + a.quality.moved.toFixed(2));
 }
-check("B14 タップ: 5秒ごと7回 → 12 回/分", tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
+{
+  // 点ごとに、動きの時間がばらばらにずれる(足すと打ち消し合う)
+  const bad = [];
+  let combined = 0;
+  for (let s = 1; s <= 10; s++) {
+    const data = make({ seed: 800 + s, bpm: 0 }), r = rand(900 + s), phase = Array.from({ length: 30 }, () => r() * 2 * Math.PI);
+    for (const f of data) f.y = f.y.map((v, i) => v + 0.15 * Math.sin((2 * Math.PI * 16 * f.t) / 60 + phase[i]));
+    const a = analyze(data, { ...BR, average: true });
+    if (!a.avg.ok || Math.abs(a.avg.bpm - 16) > 1) bad.push(s + ": " + (a.avg.reason || a.avg.bpm));
+    if (a.ok) combined++;
+  }
+  check("B23 点ごとに時間がずれていても、スペクトルの平均では 16 回/分を当てる(10通り)", bad.length === 0, "平均の失敗 " + bad.join(" / ") + " | 波を足す判定で出た数 " + combined);
+}
+{
+  const given = [];
+  for (let s = 1; s <= 20; s++) for (const walk of [0, 0.03]) { const a = analyze(make({ seed: 950 + s, bpm: 0, walk }), { ...BR, average: true }); if (a.avg.ok) given.push(walk + "/" + s + ":" + a.avg.bpm.toFixed(1)); }
+  check("B24 雑音だけ、ばらばらの揺れ(40通り)では、平均の回数を出さない(1回まで)", given.length <= 1, given.join(" "));
+}
+{
+  const s = make({ seed: 9, bpm: 18 });
+  const good = analyze(s, { ...BR, average: true }), none = analyze(s);
+  for (const f of s) f.moved = true;
+  const all = analyze(s, { ...BR, average: true });
+  check("B25 平均の判定: 18 回/分。指定しない時は付かない。全部が除かれる時は参考(回数なし)", good.avg.ok && Math.abs(good.avg.bpm - 18) <= 1 && !good.avg.reference && none.avg === null && !all.avg.ok && all.avg.bpm === null && all.avg.reference && all.avg.reason === "moved" && all.avg.spectrum.power.length > 300, JSON.stringify([good.avg.bpm, all.avg.reason]));
+}
+check("B14 タップ: 5秒ごと7回 → 12 回/分",tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
 check("B15 タップが2回以下、または短すぎる時は、出さない", tapRate([1, 6]) === null && tapRate([1, 2, 3]) === null);
 {
   const s = [{ t: 0, x: [0, 1], y: [2, 3], ok: [1, 0], moved: false }, { t: 0.5, x: [0.5, 1], y: [2, 3], ok: [1, 1], moved: true }];
