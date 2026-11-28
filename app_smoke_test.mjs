@@ -273,6 +273,8 @@ try {
   check("M7 結果と使った点の数が、右の欄に出る", /^1[456]\.\d 回\/分$/.test(await text("#brNeck")) && /^1[456]\.\d 回\/分$/.test(await text("#brNotch")) && /使った点 \d+ 個/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
   const waves = await ev(`["waveNeck","waveNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M8 2つの波形が描かれる", waves.every((n) => n > 500), JSON.stringify(waves));
+  const notes = [await text("#waveNeckNote"), await text("#waveNotchNote")];
+  check("M8b 波形の欄に、点の数、追えた点、はっきりした本数、動いた時間が出る", notes.every((t) => /使った点 \d+ 個 \/ 8割以上追えた点 \d+ 個 \/ 周期のはっきりした動き \d+ 本.*大きく動いた時間 \d+%/.test(t) && !/参考/.test(t)), JSON.stringify(notes));
   check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
   await click("measure"); await sleep(4000);
@@ -283,7 +285,11 @@ try {
   const r2 = await st();
   check("M11 動いた・見えない時間が多いと、回数を出さず「測り直し」と理由", !r2.last.neck.ok && !r2.last.notch.ok && r2.last.neck.reason === "moved" && (await text("#brNeck")) === "測り直し" && /大きく動いた/.test(await text("#brNeckNote")), JSON.stringify(r2.last));
 
+  const notes2 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
+  check("M12 動いた時も、波形の欄に状況が出る", notes2.every((t) => /大きく動いた時間 \d+%/.test(t)), JSON.stringify(notes2));
+
   await load("?gum=deny&fake=1");
+  check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
   check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));
   check("C2 外部への通信がない", [...hosts].every((h) => h === "127.0.0.1:" + HTTP_PORT), [...hosts].join(" "));

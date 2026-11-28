@@ -125,17 +125,34 @@ function channel(samples, bad, key, i, bins, fs) {
   return v;
 }
 
+// 選んだ動き(横か縦)を、向きと大きさをそろえて、1つの波にまとめる。先頭(いちばん周期のはっきりしたもの)が手本
+function combine(list, bins, opt) {
+  const filtered = list.map((c) => { const b = bandpass(c.d, opt.fs, opt.lo, opt.hi); return { ...c, b, sd: std(b) || 1 }; });
+  const ref = filtered[0], wave = new Array(bins).fill(0);
+  let wsum = 0, amp = 0;
+  for (const c of filtered) {
+    const sign = c.b.reduce((s, v, k) => s + v * ref.b[k], 0) >= 0 ? 1 : -1, w = Math.max(c.q, 0.05) ** 2;
+    for (let k = 0; k < bins; k++) wave[k] += (sign * w * c.b[k]) / c.sd;
+    wsum += w; amp += c.sd;
+  }
+  for (let k = 0; k < bins; k++) wave[k] /= wsum || 1;
+  // まとめた波は「上向き = 画面の上」にそろえる(手本が縦の動きなら、符号を反対にする。画像の y は下向き)
+  if (ref.key === "y") for (let k = 0; k < bins; k++) wave[k] = -wave[k];
+  return { wave, amp: amp / filtered.length };
+}
+
 // samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved }]
 export function analyze(samples, opt = BR) {
   const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
-  const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0 };
-  const fail = (reason, wave = [], bpm = null) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, fs: opt.fs, duration });
+  const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0, tracked: 0 };
+  const fail = (reason, wave = [], bpm = null, reference = false) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, reference, fs: opt.fs, duration });
   if (duration < 5) return fail("short");
   const bad = badFrames(samples);
   q.moved = bad.reduce((s, v) => s + v, 0) / samples.length;
   const bins = Math.floor(duration * opt.fs) + 1, N = samples[0].x.length, chans = [];
   for (let i = 0; i < N; i++) {
     if (samples.reduce((s, f) => s + f.ok[i], 0) / samples.length < opt.okMin) continue;
+    q.tracked++;
     for (const key of ["x", "y"]) {
       const d = detrend(channel(samples, bad, key, i, bins, opt.fs));
       if (std(d) < 1e-4) continue;   // まったく動かない
@@ -146,20 +163,13 @@ export function analyze(samples, opt = BR) {
   chans.sort((a, b) => b.q - a.q);
   const sel = chans.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax);
   q.used = sel.length;
-  if (sel.length < opt.minSel) return fail(duration < opt.minSec ? "short" : q.moved > opt.movedMax ? "moved" : "none");
-  // 向きをそろえて、まとめる(いちばん周期のはっきりした点を、手本にする)
-  const filtered = sel.map((c) => { const b = bandpass(c.d, opt.fs, opt.lo, opt.hi); return { ...c, b, sd: std(b) || 1 }; });
-  const ref = filtered[0], wave = new Array(bins).fill(0);
-  let wsum = 0, amp = 0;
-  for (const c of filtered) {
-    const sign = c.b.reduce((s, v, k) => s + v * ref.b[k], 0) >= 0 ? 1 : -1, w = c.q * c.q;
-    for (let k = 0; k < bins; k++) wave[k] += (sign * w * c.b[k]) / c.sd;
-    wsum += w; amp += c.sd;
+  if (sel.length < opt.minSel) {
+    // 足りない時も、良い順に使って「参考」の波を作る(回数は出さない)
+    const pool = chans.slice(0, opt.minSel);
+    return fail(duration < opt.minSec ? "short" : q.moved > opt.movedMax ? "moved" : "none", pool.length ? combine(pool, bins, opt).wave : [], null, pool.length > 0);
   }
-  for (let k = 0; k < bins; k++) wave[k] /= wsum || 1;
-  // まとめた波は「上向き = 画面の上」にそろえる(手本が縦の動きなら、符号を反対にする。画像の y は下向き)
-  if (ref.key === "y") for (let k = 0; k < bins; k++) wave[k] = -wave[k];
-  q.amp = amp / filtered.length;
+  const { wave, amp } = combine(sel, bins, opt);
+  q.amp = amp;
   const sp = spectrum(detrend(wave), opt.fs), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
   q.peak = pk.q;
   q.speed = Math.abs(sv.f - pk.f) <= opt.peakHalf ? sv.q : 0;
@@ -175,7 +185,7 @@ export function analyze(samples, opt = BR) {
   if (q.peak < opt.peakMin || q.speed < opt.speedMin) return fail("weak", wave, bpm);
   if (q.agree < opt.agreeMin) return fail("agree", wave, bpm);
   if (q.halfA === null || q.halfB === null || Math.abs(q.halfA - q.halfB) > opt.halfDiffMax) return fail("halves", wave, bpm);
-  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, fs: opt.fs, duration };
+  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, fs: opt.fs, duration };
 }
 
 // タップ(吸うたび)の時刻(秒)から、1分あたりの回数。3回未満、または10秒未満は、出さない

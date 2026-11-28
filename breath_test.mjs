@@ -124,6 +124,20 @@ for (const bpm of [8, 15, 22, 30]) {
   const err = Math.max(...b.map((x, i) => Math.abs(x - Math.sin((2 * Math.PI * 0.25 * i) / 10))));
   check("B13 範囲の外の速さ(脈 72/分)は、波から除かれる", err < 0.05, err.toFixed(4));
 }
+{
+  const s = make({ seed: 9, bpm: 18 });
+  for (const f of s) f.ok = f.ok.map((v, i) => (i === 0 ? 1 : 0));   // 追えた点が1個だけ(動きは、横と縦の2本)
+  const a = analyze(s);
+  check("B18 はっきりした動きが足りない時も、参考の波を作る(回数は出さない)", !a.ok && a.bpm === null && a.reference && a.quality.used < 4 && a.quality.tracked === 1 && a.wave.length > 500 && a.wave.some((v) => Math.abs(v) > 0.01), info(a) + " 本数" + a.quality.used);
+}
+{
+  const still = analyze(make({ bpm: 0, noise: 0 }));
+  const s = make({ seed: 9, bpm: 18 }); for (const f of s) f.ok = f.ok.map(() => 0);
+  const lost = analyze(s);
+  check("B19 まったく動かない時、全部の点を見失った時は、波を作らない", still.wave.length === 0 && !still.reference && still.quality.tracked === 30 && lost.wave.length === 0 && lost.quality.tracked === 0, info(still) + " / " + info(lost));
+  const good = analyze(make({ seed: 9, bpm: 18 }));
+  check("B20 条件に合う波は、参考ではない", good.ok && !good.reference, info(good));
+}
 check("B14 タップ: 5秒ごと7回 → 12 回/分", tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
 check("B15 タップが2回以下、または短すぎる時は、出さない", tapRate([1, 6]) === null && tapRate([1, 2, 3]) === null);
 {

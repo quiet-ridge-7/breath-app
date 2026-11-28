@@ -4,9 +4,9 @@ import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { analyze } from "./breath.mjs";
-import { MEASURE, KEYS, pointFilter, lineWarning, resultText } from "./measure.mjs";
+import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText } from "./measure.mjs";
 
-export const VERSION = "M1";
+export const VERSION = "M1-2";
 const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
@@ -213,14 +213,20 @@ function showSkin() {
 // ---- 呼吸の測定(M1) ----
 const canMeasure = () => !state.measure && state.lock.locked && !state.paused && !state.wide;
 
-function drawWave(key, wave, fs = 10) {
+const showWaveNote = (key, text) => setText(key === "neck" ? "waveNeckNote" : "waveNotchNote", text);
+const REFERENCE_COLOR = "#a0a0a0";
+
+// result: analyze の結果(なければ、目盛りだけ)。参考の波は、灰色
+function drawWave(key, result) {
+  const wave = result?.wave, fs = result?.fs || 10;
   const c = $(key === "neck" ? "waveNeck" : "waveNotch"), g = c.getContext("2d"), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
   g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "13px sans-serif"; g.lineWidth = 1;
   for (let s = 0; s <= REC_SEC; s += 10) { const x = (s / REC_SEC) * (W - 1); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillText(s + "秒", Math.min(W - 30, x + 3), H - 5); }
   if (!wave?.length) return;
   const sorted = wave.map(Math.abs).sort((a, b) => a - b), scale = sorted[Math.floor(sorted.length * 0.98)] || 1;
-  g.strokeStyle = FRAMES[key].color; g.lineWidth = 2.5; g.beginPath();
+  if (result.reference) { g.fillStyle = REFERENCE_COLOR; g.fillText("参考", 6, 15); }
+  g.strokeStyle = result.reference ? REFERENCE_COLOR : FRAMES[key].color; g.lineWidth = 2.5; g.beginPath();
   wave.forEach((v, i) => { const x = (i / fs / REC_SEC) * (W - 1), y = H / 2 - Math.max(-1.2, Math.min(1.2, v / scale)) * (H * 0.36); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
   g.stroke();
 }
@@ -247,6 +253,7 @@ function startMeasure() {
     boxes[key] = { box, cut, tracker, count: tracker.count, usable: tracker.count >= MEASURE.minPoints, samples: [], wave: [] };
     state.sels[key] = { box, cut, tracker, area: { ...shown(key) }, at: performance.now(), points: tracker.positions() };
   }
+  for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(boxes[key].count)); }
   if (!KEYS.some((k) => boxes[k].usable)) {
     setText("measureNote", "襟の線より上の点が少なくて、測れません(首 " + boxes.neck.count + " 個、胸骨上窩 " + boxes.notch.count + " 個)。つまみを右へ動かすか、光を当ててください");
     state.sels = {}; return;
@@ -254,7 +261,6 @@ function startMeasure() {
   state.measure = { boxes, t0: null, shownAt: 0, turn: 0, warning, lastFrame: performance.now() };
   state.last = null;
   setText("measureNote", warning);
-  for (const key of KEYS) drawWave(key, []);
 }
 
 function endMeasure() {
@@ -267,6 +273,7 @@ function endMeasure() {
 function cancelMeasure(message) {
   if (!state.measure) return;
   endMeasure(); setText("measureNote", message);
+  for (const key of KEYS) showWaveNote(key, "測定を中止しました(波形がある時は、途中までのものです)");
 }
 
 // 測定中の1コマ。枠は固定したまま。大きく動いた時や顔が見えない時は、印を付けて、計算から除く
@@ -287,7 +294,7 @@ function measureFrame(now) {
     for (const key of KEYS) {
       const b = m.boxes[key];
       done[key] = { count: b.count, result: b.usable ? analyze(b.samples) : null };
-      drawWave(key, done[key].result?.wave);
+      drawWave(key, done[key].result); showWaveNote(key, waveText(b.count, done[key].result));
     }
     state.last = done; endMeasure();
     setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
@@ -297,7 +304,7 @@ function measureFrame(now) {
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
     m.shownAt = now;
     const key = KEYS[m.turn++ % 2], b = m.boxes[key];
-    if (b.usable) drawWave(key, analyze(b.samples).wave);
+    if (b.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
   }
   m.remain = Math.ceil(REC_SEC - t); m.away = away;
 }
@@ -368,7 +375,7 @@ $("cancel").addEventListener("click", () => { cancelMeasure("中止しました"
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelMeasure("画面が隠れたので、中止しました"); });
 setInterval(() => { if (state.measure && performance.now() - state.measure.lastFrame > 3000) cancelMeasure("映像が止まったので、中止しました"); }, 500);
 $("measure").textContent = "測定開始(" + REC_SEC + "秒)";
-for (const key of KEYS) drawWave(key, []);
+for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(null)); }
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));
 $("wide").checked = false;
 showThreshold();

@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -22,6 +22,15 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
 {
   const a = resultText({ count: 12, result: { ok: true, bpm: 15.04 } }), b = resultText({ count: 8, result: { ok: false, message: "波の周期が、はっきりしません" } }), c = resultText({ count: 2, result: null });
   check("M6 結果の文: 回数、測り直し(理由)、点が少ない", a.main === "15.0 回/分" && /12 個/.test(a.note) && b.main === "測り直し" && /はっきりしません/.test(b.note) && c.main === "測れません" && /2 個/.test(c.note) && resultText(null).main === "—", JSON.stringify([a, b, c]));
+}
+{
+  const res = (o = {}) => ({ wave: [1, 2], reference: false, duration: 60, quality: { tracked: 20, used: 6, moved: 0.1 }, ...o });
+  const idle = waveText(null), few = waveText(3), wait = waveText(30), good = waveText(30, res());
+  const ref = waveText(30, res({ reference: true, quality: { tracked: 20, used: 1, moved: 0 } }));
+  const lost = waveText(30, res({ wave: [], quality: { tracked: 0, used: 0, moved: 1 } }));
+  const moved = waveText(30, res({ wave: [], quality: { tracked: 20, used: 0, moved: 0.9 } }));
+  const flat = waveText(30, res({ wave: [], quality: { tracked: 20, used: 0, moved: 0 } }));
+  check("M7 波形の欄の文: 測定前、点が少ない、待ち、状況の数、参考、作れない理由", idle === "測定していません" && /点が少なすぎます/.test(few) && /8 秒後/.test(wait) && /使った点 30 個 \/ 8割以上追えた点 20 個 \/ 周期のはっきりした動き 6 本\(4 本以上が必要\)\/ 大きく動いた時間 10%/.test(good) && /^参考\(灰色\)/.test(ref) && /追えた点がありません/.test(lost) && /大きく動いた時間が多すぎます/.test(moved) && /動きが見つかりません/.test(flat), JSON.stringify([good, ref, lost, moved, flat]));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

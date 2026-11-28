@@ -1,4 +1,5 @@
 // measure.mjs — 呼吸の測定(M1)の、画面を使わない部分。回数の計算は breath.mjs。
+import { BR } from "./breath.mjs";
 export const MEASURE = {      // ★ すべて仮の値
   seconds: 60,
   minPoints: 5,               // 枠の中の点がこれより少ないと、その枠は測らない
@@ -32,6 +33,24 @@ export function pointFilter(box, cut, line) {
 export function lineWarning(line, sure) {
   if (!line?.length) return "襟の線がないため、枠の中のすべての点を使いました";
   return sure ? "" : "襟の線が参考(点線)です。点の選び方が間違っている可能性があります";
+}
+
+// 波形の欄の説明。count: 選んだ点の数(測定していなければ null)、result: analyze の結果(まだなら null)
+export function waveText(count, result = null) {
+  if (count === null) return "測定していません";
+  const head = "使った点 " + count + " 個";
+  if (count < MEASURE.minPoints) return "波を作れません: 点が少なすぎます(" + MEASURE.minPoints + " 個以上が必要)。" + head;
+  if (!result) return head + "。波形は、開始の " + MEASURE.liveAfter + " 秒後から出ます";
+  const q = result.quality;
+  const detail = head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + Math.round(q.moved * 100) + "%";
+  if (!result.wave.length) {
+    const why = result.duration < 5 ? "測定が短すぎます"
+      : q.tracked === 0 ? "8割以上追えた点がありません"
+      : q.moved > BR.movedMax ? "大きく動いた時間が多すぎます" : "点の動きが見つかりません";
+    return "波を作れません: " + why + "。" + detail;
+  }
+  if (result.reference) return "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。" + detail;
+  return detail;
 }
 
 // 1つの枠の結果を、画面の文にする。entry: { count, result }
