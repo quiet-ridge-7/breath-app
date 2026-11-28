@@ -1,5 +1,5 @@
 // guide_test.mjs — 範囲の計算などの試験。  実行: node guide_test.mjs
-import { AREA, BOXES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { LOCK, newLock, stepLock, boxesShift, AREA, BOXES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { makeFace } from "./test_face.mjs";
 
 const failures = [];
@@ -43,7 +43,7 @@ check("G13 つまみ: 左端 = 5、右端 = 0.1、右ほど下がる。逆の計
   const a = area({ top: 100, h: 220 }), box = { x: 0, y: 0, w: 50, h: 50 };
   const r = (key, o = {}) => ({ key, area: a, box, counts: { total: 20 }, ...o });
   const g = (o) => guideText({ modelReady: true, hasFace: true, regions: [r("neck"), r("notch")], paused: false, ...o });
-  check("G14 案内の文: 準備中、顔なし、停止中、そろった", /準備/.test(g({ modelReady: false })) && /顔が見つかりません/.test(g({ hasFace: false })) && /止めています/.test(g({ paused: true })) && /2つの枠を表示しています/.test(g({})));
+  check("G14 案内の文: 準備中、顔なし、停止中、そろった", /準備/.test(g({ modelReady: false })) && /顔が見つかりません/.test(g({ hasFace: false })) && /止めています/.test(g({ paused: true })) && /2つの枠を表示しています/.test(g({})) && /固定しました/.test(g({ locked: true })) && /固定しました/.test(g({ locked: true, hasFace: false })) && /止めています/.test(g({ locked: true, paused: true })));
   check("G15 案内の文は、どの枠の問題かを言う(画面の外、小さすぎる、点が少ない)", /胸骨上窩の枠が画面の外/.test(g({ regions: [r("neck"), r("notch", { area: { ...a, visible: 0.5 } })] })) && /胸骨上窩の枠が小さすぎ/.test(g({ regions: [r("neck"), r("notch", { box: null })] })) && /首の枠の点が少ない/.test(g({ regions: [r("neck", { counts: { total: 3 } }), r("notch")] })) && /首のあたりに、点が 20 個/.test(g({ regions: [r("wide")] })));
 }
 for (const h of [160, 250, 330]) {
@@ -67,6 +67,25 @@ for (const h of [160, 250, 330]) {
   const b = twoBoxes(lm, W, H);
   const close = (a, x0, y0, x1, y1) => near(a.x, x0, 8) && near(a.y, y0, 6) && near(a.x + a.w, x1, 8) && near(a.y + a.h, y1, 6);
   check("G20 描かれた首の枠と胸骨上窩の枠に、近い位置と大きさになる", close(b.neck, 144, 281, 235, 315) && close(b.notch, 171, 304, 210, 340), JSON.stringify(b));
+}
+{
+  const at = (dx = 0, dy = 0, scale = 1) => twoBoxes(makeFace({ frame: F, cx: 640 + dx, top: 60 + dy, h: 220 * scale }), F.w, F.h);
+  const base = at(), nw = base.neck.w;
+  check("G21 動きの大きさは、首の枠の幅を1として測る", near(boxesShift(base, at(nw * 0.1)), 0.1, 1e-6) && boxesShift(base, base) === 0 && boxesShift(base, at(0, 0, 1.3)) > 0.2);
+  const run = (lock, list) => list.reduce((l, [t, a]) => stepLock(l, a, t), lock);
+  const steady = (from, to, a) => Array.from({ length: Math.floor((to - from) / 100) + 1 }, (_, i) => [from + i * 100, a]);
+  check("G22 0.5秒たつ前は固定しない。0.5秒そろうと固定する", LOCK.holdMs === 500 && !run(newLock(), steady(0, 400, base)).locked && run(newLock(), steady(0, 500, base)).locked);
+  check("G23 小さいふるえ(幅の 5%)があっても、固定する", run(newLock(), steady(0, 500, base).map(([t], i) => [t, at(i % 2 ? nw * 0.05 : 0)])).locked);
+  check("G24 動き続ける(0.1秒ごとに幅の 5%ずつ)と、固定しない", !run(newLock(), steady(0, 3000, base).map(([t], i) => [t, at(i * nw * 0.05)])).locked);
+  const locked = run(newLock(), steady(0, 500, base));
+  const small = run(locked, steady(600, 4000, at(nw * 0.2)));
+  check("G25 固定中は、少し動いても(幅の 20%)、固定した位置のまま", small.locked && near(small.fixed.neck.x, base.neck.x, 1e-6));
+  check("G26 大きく動いても、一瞬(0.2秒)なら解除しない。戻れば、そのまま", run(locked, [[600, at(nw)], [800, at(nw)], [900, base], [1400, at(nw)], [1500, base]]).locked);
+  const moved = run(locked, steady(600, 900, at(nw)));
+  const again = run(moved, steady(1000, 1500, at(nw)));
+  check("G27 大きく 0.3秒 動くと解除。新しい場所で、また0.5秒そろうと固定", !moved.locked && again.locked && near(again.fixed.neck.x, at(nw).neck.x, 1e-6));
+  check("G28 顔が見えない時は、1秒より短ければ固定のまま、1秒で解除", run(locked, steady(600, 1500, null)).locked && !run(locked, steady(600, 1600, null)).locked);
+  check("G29 固定していない時に顔が消えると、数え直し", !run(newLock(), [...steady(0, 400, base), [450, null], ...steady(500, 900, base)]).locked);
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

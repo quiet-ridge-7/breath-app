@@ -1,9 +1,9 @@
 // app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点の表示。計算は guide.mjs と track.mjs。
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
-import { FACE, NAMES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { FACE, NAMES, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 
-export const VERSION = "S2";
+export const VERSION = "S3";
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500;
@@ -13,10 +13,11 @@ const FRAMES = { neck: { color: "#4da3ff", label: "首", dash: false }, notch: {
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const crop = document.createElement("canvas"), cctx = crop.getContext("2d", { willReadFrequently: true });
-// areas: 枠の位置(なめらかに追う)。sels: 枠ごとの、選んだ点と追跡
-const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
+// areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
+const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
+const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
 const showStatus = () => { $("status").textContent = state.camera + " / " + state.modelText; };
 const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
@@ -50,7 +51,7 @@ function ensureSize() {
   const w = video.videoWidth, h = video.videoHeight;
   if (!w || !h) return false;
   if (overlay.width !== w || overlay.height !== h) {
-    overlay.width = w; overlay.height = h; state.areas = {}; state.sels = {};
+    overlay.width = w; overlay.height = h; state.areas = {}; state.sels = {}; state.lock = newLock();
     state.camera = "カメラが映っています(" + w + " × " + h + ")"; showStatus();
     $("pause").disabled = false;
   }
@@ -65,11 +66,11 @@ function grab(box) {
 
 // 1つの枠の点を、選び直す。点は、枠より少し広く切り出して選ぶ(枠のふちの近くも使える)
 function select(key, now) {
-  const box = toBox(state.areas[key], overlay.width, overlay.height);
+  const box = toBox(shown(key), overlay.width, overlay.height);
   if (!box) { delete state.sels[key]; return; }
   const cut = inflate(box, POINTS.margin, overlay.width, overlay.height);
   const tracker = createTracker(grab(cut), cut.w, cut.h, { ...POINTS, minScore: state.minScore });
-  state.sels[key] = { box, cut, area: { ...state.areas[key] }, tracker, at: now, points: tracker.positions() };
+  state.sels[key] = { box, cut, area: { ...shown(key) }, tracker, at: now, points: tracker.positions() };
 }
 
 // 顔の点から、いま表示する枠の位置を決める
@@ -86,19 +87,28 @@ function detect(now) {
   state.detectAt = now;
   const lm = state.model.detectForVideo(video, now)?.faceLandmarks?.[0] || null;
   if (lm) { state.face = lm; state.faceAt = now; placeAreas(true); }
-  else if (now - state.faceAt > FACE_HOLD_MS) { state.face = null; state.areas = {}; state.sels = {}; }   // 一瞬の見失いは、そのまま
+  else if (now - state.faceAt > FACE_HOLD_MS) { state.face = null; state.areas = {}; }   // 一瞬の見失いは、そのまま
 }
 
 const videoPoints = (sel) => sel.points.map((p) => ({ x: sel.cut.x + p.x, y: sel.cut.y + p.y, ok: p.ok, score: p.score }));
 
+// 固定の判定を進める。固定した時と解除した時は、点を選び直す
+function updateLock(now) {
+  const { neck, notch } = state.areas;
+  const usable = !state.wide && neck && notch && toBox(neck, overlay.width, overlay.height) && toBox(notch, overlay.width, overlay.height);
+  const was = state.lock.locked;
+  state.lock = stepLock(state.lock, usable ? { neck, notch } : null, now);
+  if (was !== state.lock.locked) state.sels = {};
+}
+
 function drawFrame(key, area, k) {
-  const f = FRAMES[key];
-  octx.strokeStyle = f.color; octx.lineWidth = 2.5 * k; octx.setLineDash(f.dash ? [10 * k, 6 * k] : []);
+  const f = FRAMES[key], locked = state.lock.locked;
+  octx.strokeStyle = f.color; octx.lineWidth = (locked ? 5 : 2.5) * k; octx.setLineDash(f.dash ? [10 * k, 6 * k] : []);
   octx.strokeRect(area.x, area.y, area.w, area.h); octx.setLineDash([]);
   // 映像は左右反転して見せるので、文字は、あらかじめ反転して描く(画面では、枠の左端から、読める向きで出る)
   // 胸骨上窩の文字は、枠の下に出す(上の首の枠と重ならないように)
   octx.save(); octx.translate(area.x + area.w, key === "notch" ? area.y + area.h + 16 * k : area.y - 5 * k); octx.scale(-1, 1);
-  octx.font = "bold " + Math.round(15 * k) + "px sans-serif"; octx.fillStyle = f.color; octx.fillText(f.label, 0, 0); octx.restore();
+  octx.font = "bold " + Math.round(15 * k) + "px sans-serif"; octx.fillStyle = f.color; octx.fillText(f.label + (locked ? "(固定)" : ""), 0, 0); octx.restore();
 }
 
 function render() {
@@ -106,7 +116,7 @@ function render() {
   octx.clearRect(0, 0, overlay.width, overlay.height);
   const regions = [], lines = [];
   for (const key of keys()) {
-    const area = state.areas[key], sel = state.sels[key];
+    const area = shown(key), sel = state.sels[key];
     if (area) drawFrame(key, area, k);
     if (sel) {
       for (const p of videoPoints(sel)) {
@@ -124,7 +134,7 @@ function render() {
     for (const i of Object.values(FACE)) { octx.beginPath(); octx.arc(state.face[i].x * overlay.width, state.face[i].y * overlay.height, 3.5 * k, 0, 2 * Math.PI); octx.fill(); }
   }
   setText("counts", lines.join("\n"));
-  if (video.srcObject) setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused }));
+  if (video.srcObject) setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked }));
 }
 
 function schedule() { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(onFrame); }
@@ -133,10 +143,12 @@ function onFrame(now) {
   schedule();
   if (state.paused || video.readyState < 2 || !ensureSize()) return;
   if (state.model && now - state.detectAt >= DETECT_MS) detect(now);
+  updateLock(now);
   for (const key of keys()) {
-    const area = state.areas[key], sel = state.sels[key];
+    const area = shown(key), sel = state.sels[key];
+    // 固定中は、固定した時に選んだ点を、追い続ける(選び直さない)
     if (!area) delete state.sels[key];
-    else if (!sel || now - sel.at >= RESELECT_MS || areaMoved(sel.area, area)) select(key, now);
+    else if (!sel || (!state.lock.locked && (now - sel.at >= RESELECT_MS || areaMoved(sel.area, area)))) select(key, now);
     else { sel.tracker.update(grab(sel.cut)); sel.points = sel.tracker.positions(); }
   }
   render();
@@ -145,28 +157,33 @@ function onFrame(now) {
 // いまの映像(止めている時は、止まったコマ)で、すべての枠の点を選び直す
 function reselectAll() {
   if (video.readyState < 2) return;
-  for (const key of keys()) if (state.areas[key]) select(key, performance.now());
+  for (const key of keys()) if (shown(key)) select(key, performance.now());
 }
 
 $("pause").addEventListener("click", () => {
   state.paused = !state.paused;
   $("pause").textContent = state.paused ? "再開" : "止める";
-  if (state.paused) video.pause(); else { for (const s of Object.values(state.sels)) s.at = -Infinity; video.play().catch(() => {}); }
+  if (state.paused) video.pause();
+  else {
+    if (!state.lock.locked) { state.lock = newLock(); for (const s of Object.values(state.sels)) s.at = -Infinity; }   // 止めていた時間は、数えない
+    else state.lock = { ...state.lock, awaySince: null };
+    video.play().catch(() => {});
+  }
   render();
 });
 const showThreshold = () => { $("threshold").textContent = "強さの下限: " + state.minScore.toFixed(2) + "(最初は " + DEFAULT_MIN_SCORE.toFixed(2) + ")"; };
 $("slider").addEventListener("input", () => { state.minScore = minScoreFromSlider(Number($("slider").value)); showThreshold(); reselectAll(); render(); });
 $("wide").addEventListener("change", () => {
-  state.wide = $("wide").checked; state.areas = {}; state.sels = {};
+  state.wide = $("wide").checked; state.areas = {}; state.sels = {}; state.lock = newLock();
   if (state.face) { placeAreas(false); reselectAll(); }
   render();
 });
 
 window.__breath2 = () => ({
-  model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore,
-  regions: Object.fromEntries(keys().filter((k) => state.areas[k]).map((k) => {
+  model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
+  regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
     const s = state.sels[k];
-    return [k, { area: { ...state.areas[k] }, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];
+    return [k, { area: { ...shown(k) }, selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];
   })),
 });
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));

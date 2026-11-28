@@ -91,10 +91,41 @@ export function sliderFromMinScore(score) {
   return Math.round(((Math.log10(score) - a) / (b - a)) * 100);
 }
 
+// ---- 枠の固定(S3) ----
+// ★仮の値。動きの大きさは「首の枠の幅」を1として測る(顔が近くても遠くても、同じ割合)
+export const LOCK = { holdMs: 500, stillK: 0.08, releaseK: 0.25, releaseMs: 300, lostMs: 1000 };
+export const newLock = () => ({ locked: false, fixed: null, anchor: null, since: null, awaySince: null });
+
+// 2つの枠が、基準から、どれだけ動いたか(中心のずれと、幅の変化の、大きいほう)
+export function boxesShift(base, now) {
+  let worst = 0;
+  for (const k of ["neck", "notch"]) {
+    const a = base[k], b = now[k];
+    worst = Math.max(worst, Math.hypot(a.x + a.w / 2 - (b.x + b.w / 2), a.y + a.h / 2 - (b.y + b.h / 2)), Math.abs(a.w - b.w));
+  }
+  return worst / base.neck.w;
+}
+
+// areas: いまの2つの枠 { neck, notch }(固定できない時や、顔が無い時は null)
+export function stepLock(prev, areas, now, opt = LOCK) {
+  if (prev.locked) {
+    const away = !areas || boxesShift(prev.fixed, areas) > opt.releaseK;
+    if (!away) return prev.awaySince === null ? prev : { ...prev, awaySince: null };
+    const awaySince = prev.awaySince ?? now;
+    if (now - awaySince < (areas ? opt.releaseMs : opt.lostMs)) return { ...prev, awaySince };
+    return { ...newLock(), anchor: areas, since: areas ? now : null };   // 解除
+  }
+  if (!areas) return newLock();
+  if (!prev.anchor || boxesShift(prev.anchor, areas) > opt.stillK) return { ...newLock(), anchor: areas, since: now };
+  if (now - prev.since < opt.holdMs) return prev;
+  return { ...prev, locked: true, fixed: { neck: { ...areas.neck }, notch: { ...areas.notch } } };
+}
+
 // 案内の文(いちばん大事なものを1つ)。regions: [{ key, area, box, counts }]
-export function guideText({ modelReady, hasFace, regions, paused }) {
+export function guideText({ modelReady, hasFace, regions, paused, locked = false }) {
   if (paused) return "止めています。「再開」で、続けます";
   if (!modelReady) return "顔の部品を準備しています";
+  if (locked) return "枠を固定しました。大きく動くと、解除します";
   if (!hasFace) return "顔が見つかりません。顔から鎖骨まで映るように、はなれて、正面を向いてください";
   if (!regions?.length) return "枠の位置を計算しています";
   const out = regions.find((r) => !r.area || r.area.visible < 0.7);
@@ -104,5 +135,5 @@ export function guideText({ modelReady, hasFace, regions, paused }) {
   const few = regions.find((r) => !r.counts || r.counts.total < (r.key === "wide" ? MIN_POINTS : MIN_BOX_POINTS));
   if (few) return NAMES[few.key] + "の点が少ないです。横から光を当てるか、つまみを右へ動かしてください";
   if (regions[0].key === "wide") return "首のあたりに、点が " + regions[0].counts.total + " 個あります";
-  return "2つの枠を表示しています。首と胸骨上窩に合っているか、見てください";
+  return "2つの枠を表示しています。0.5秒ほど動かないでいると、固定します";
 }

@@ -108,7 +108,7 @@ try {
   const spread = (r) => { const xs = r.points.map((p) => p.x), ys = r.points.map((p) => p.y); return [(Math.max(...xs) - Math.min(...xs)) / r.box.w, (Math.max(...ys) - Math.min(...ys)) / r.box.h]; };
   check("B4 小さい枠でも、ふちの近くまで、点が散らばる(幅と高さの 6割以上)", spread(b.notch).every((v) => v >= 0.6), JSON.stringify(spread(b.notch)));
   const counts = await text("#counts");
-  check("B5 枠ごとの点の数と、案内の文が出る", counts.includes("首の枠: " + b.neck.counts.total + " 個") && counts.includes("胸骨上窩の枠: " + b.notch.counts.total + " 個") && /2つの枠を表示しています/.test(await text("#guide")), counts + " / " + (await text("#guide")));
+  check("B5 枠ごとの点の数と、案内の文が出る", counts.includes("首の枠: " + b.neck.counts.total + " 個") && counts.includes("胸骨上窩の枠: " + b.notch.counts.total + " 個") && /2つの枠を表示しています|固定しました/.test(await text("#guide")), counts + " / " + (await text("#guide")));
   check("B6 動かない模様では、点を見失わない", b.neck.counts.lost <= 2 && b.notch.counts.lost <= 2, JSON.stringify([b.neck.counts, b.notch.counts]));
   const drawn = await ev(`(() => { const d = document.getElementById("overlay").getContext("2d"), r = window.__breath2().regions; const all = [...r.neck.points, ...r.notch.points]; return all.filter((p) => d.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data[3] > 150).length / all.length; })()`);
   check("B7 点が、画面に描かれている", drawn > 0.9, String(drawn));
@@ -136,6 +136,38 @@ try {
   await waitFor(`(() => { const s = window.__breath2(), r = s.regions; return !s.paused && r.notch && ["neck", "notch"].every((k) => Math.abs(r[k].area.x + r[k].area.w / 2 - 450) < 2 && r[k].box && Math.abs(r[k].box.x - r[k].area.x) < 6); })()`, "再開して追従");
   check("B13 「再開」で動き出し、2つの枠と点が顔に追従する", (await text("#pause")) === "止める");
 
+  // ---- 枠の固定 ----
+  await setFace(null);
+  await waitFor(`Object.keys(window.__breath2().regions).length === 0 && !window.__breath2().locked`, "固定の解除");
+  const t0 = Date.now();
+  await setFace({ cx: 320, top: 50, h: 160, w: 120 });
+  await waitFor(`window.__breath2().regions.neck`, "枠が出る");
+  check("L1 枠が出た直後は、固定していない", !(await st()).locked);
+  await waitFor(`window.__breath2().locked`, "固定", 5000);
+  const took = Date.now() - t0;
+  check("L2 動かないでいると、約0.5秒で固定して、案内が出る", took >= 450 && took < 1800 && /固定しました/.test(await text("#guide")), took + " ms");
+  await sleep(300);
+  const k1 = (await st()).regions;
+  await setFace({ cx: 330, top: 54, h: 160, w: 120 });
+  await sleep(3600);
+  const k2 = await st();
+  check("L3 固定中は、少し動いても、枠は固定した位置のまま", k2.locked && JSON.stringify(k2.regions.neck.area) === JSON.stringify(k1.neck.area) && JSON.stringify(k2.regions.notch.area) === JSON.stringify(k1.notch.area), JSON.stringify([k1.neck.area, k2.regions.neck?.area]));
+  check("L4 固定中は、点を選び直さない(3秒をこえても)", k2.regions.neck.selectedAt === k1.neck.selectedAt && k2.regions.notch.selectedAt === k1.notch.selectedAt && k2.regions.neck.points.length > 5);
+  await ev(`document.getElementById("pause").click(); true`); await sleep(500); await ev(`document.getElementById("pause").click(); true`); await sleep(500);
+  check("L5 固定中に「止める」「再開」をしても、固定のまま", (await st()).locked);
+  const sl = await slide(100);
+  check("L6 固定中につまみを動かすと、固定した枠の中で選び直す", sl.locked && JSON.stringify(sl.regions.neck.area) === JSON.stringify(k1.neck.area) && sl.regions.neck.selectedAt > k1.neck.selectedAt);
+  await slide(54);
+  await setFace({ cx: 420, top: 50, h: 160, w: 120 });
+  await waitFor(`!window.__breath2().locked`, "大きく動いて解除", 3000);
+  check("L7 大きく動くと、固定が解除される", true);
+  await waitFor(`window.__breath2().locked && Math.abs(window.__breath2().regions.neck.area.x + window.__breath2().regions.neck.area.w / 2 - 420) < 3`, "新しい場所で固定", 5000);
+  check("L8 新しい場所で、また固定する", true);
+  const lw = await toggle(true);
+  await sleep(1500);
+  check("L9 「首のあたり全体」の画面では、固定しない", !lw.locked && !(await st()).locked);
+  await toggle(false);
+
   await setFace({ cx: 320, top: 288, h: 160, w: 120 });
   await waitFor(`document.getElementById("guide").textContent.includes("胸骨上窩の枠が画面の外")`, "胸骨上窩が画面の外");
   check("B14 胸骨上窩だけが画面の外の時は、そう案内する", !!(await st()).regions.neck);
@@ -144,7 +176,7 @@ try {
   check("B15 顔が遠く、枠が小さすぎる時は、「近づいて」と案内する", true);
   await setFace(null);
   await waitFor(`document.getElementById("guide").textContent.includes("顔が見つかりません") && Object.keys(window.__breath2().regions).length === 0`, "顔が消える");
-  check("B16 顔が無くなると、枠と点が消える", true);
+  check("B16 顔が無くなると、(固定は解除され)枠と点が消える", !(await st()).locked);
 
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   await sleep(500);
