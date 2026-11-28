@@ -231,7 +231,7 @@ try {
   check("P1 襟の線の上下で、肌の割合が出る(首はほぼ全部が線より上、胸骨上窩は一部だけ)", sh.collarInfo.sure && sh.regions.neck.skin >= 0.85 && sh.regions.notch.skin > 0.2 && sh.regions.notch.skin < 0.6, JSON.stringify([sh.regions.neck.skin, sh.regions.notch.skin]));
   const pct = (v) => Math.round(v * 100) + "%";
   const shown = [await text("#skinNeck"), await text("#skinNotch")];
-  check("P2 右の欄に、2つの枠の肌の割合が大きく出る(参考の文字はない。点の数の欄には重ねて出さない)", shown[0] === pct(sh.regions.neck.skin) && shown[1] === pct(sh.regions.notch.skin) && (await text("#skinNeckNote")) === "" && !/肌 \d/.test(ct.split("襟の線")[0]) && (await ev(`(() => { const a = document.getElementById("skin").getBoundingClientRect(), v = document.getElementById("stage").getBoundingClientRect(); return a.left >= v.right && parseFloat(getComputedStyle(document.getElementById("skinNeck")).fontSize) >= 30; })()`)), JSON.stringify(shown) + " " + ct);
+  check("P2 右の欄に、2つの枠の肌の割合が出る(参考の文字はない。点の数の欄には重ねて出さない)", shown[0] === pct(sh.regions.neck.skin) && shown[1] === pct(sh.regions.notch.skin) && (await text("#skinNeckNote")) === "" && !/肌 \d/.test(ct.split("襟の線")[0]) && (await ev(`(() => { const a = document.getElementById("skin").getBoundingClientRect(), v = document.getElementById("stage").getBoundingClientRect(); return a.left >= v.right && parseFloat(getComputedStyle(document.getElementById("skinNeck")).fontSize) === 24; })()`)), JSON.stringify(shown) + " " + ct);
   await open("gray");
   check("P3 点線(参考)の時は、「参考」と付ける", /^\d+%$/.test(await text("#skinNeck")) && /参考/.test(await text("#skinNeckNote")) && /参考/.test(await text("#skinNotchNote")), (await text("#skinNeck")) + " " + (await text("#skinNeckNote")));
   await toggle(true); await sleep(300);
