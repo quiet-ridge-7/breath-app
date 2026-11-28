@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>首の特徴点(試作 S1)</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>首の特徴点(試作 S1)</h1>
+    <p class="note">首のあたりで、どんな特徴点が取れるかを見る画面です。映像は保存も送信もしません。</p>
+  </header>
+  <main>
+    <section class="left">
+      <div id="stage">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <p id="status">カメラを準備しています</p>
+    </section>
+    <section class="right">
+      <p id="guide" aria-live="polite">カメラを準備しています</p>
+      <button id="pause" type="button" disabled>止める</button>
+      <div class="panel">
+        <p id="counts">点: —</p>
+        <ul class="legend">
+          <li><span class="dot strong"></span>強い模様</li>
+          <li><span class="dot mid"></span>中くらい</li>
+          <li><span class="dot weak"></span>弱い模様</li>
+          <li><span class="cross">×</span>見失った点</li>
+          <li><span class="frame"></span>首のあたりの範囲</li>
+          <li><span class="dot face"></span>顔の点(目印)</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <label for="slider">どこまで弱い点を拾うか(右ほど、弱い点も拾う)</label>
+        <input id="slider" type="range" min="0" max="100" step="1">
+        <p id="threshold" class="note"></p>
+      </div>
+      <ul class="tips">
+        <li>顔から鎖骨まで映る距離(目安 60〜80cm)で、正面を向きます。襟を開けます。</li>
+        <li>光を、斜め横から当てると、点の出方が変わります。</li>
+        <li>弱くしすぎると、映像のざらつきも点になります。</li>
+      </ul>
+    </section>
+  </main>
+  <footer><span id="version"></span></footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

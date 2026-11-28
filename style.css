@@ -1,0 +1,33 @@
+:root { color-scheme: dark; --bg: #10141b; --panel: #1a212c; --line: #2c3746; --text: #e8edf4; --sub: #9aa8ba; --blue: #4da3ff; --strong: #3ddc84; --mid: #ffd54f; --weak: #e57cff; --lost: #ff5252; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 16px 24px; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif; line-height: 1.6; }
+header, main, footer { max-width: 1180px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 14px 0 0; }
+.note, .tips, footer { color: var(--sub); font-size: 13px; }
+.note { margin: 4px 0 10px; }
+main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 16px; }
+main > section { min-width: 0; }
+#stage { position: relative; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
+#video { display: block; width: 100%; height: auto; transform: scaleX(-1); }
+#overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+#status { margin: 6px 0; font-size: 13px; color: var(--sub); }
+#guide { margin: 0 0 12px; padding: 12px; min-height: 76px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 18px; font-weight: bold; }
+button { display: block; width: 100%; font: inherit; font-size: 18px; font-weight: bold; color: var(--text); background: #1d5fa8; border: 1px solid var(--blue); border-radius: 8px; padding: 12px; cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: default; }
+.panel { margin-top: 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#counts { margin: 0 0 6px; font-weight: bold; white-space: pre-line; }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 13px; }
+.legend span { display: inline-block; width: 14px; margin-right: 6px; text-align: center; }
+.dot { height: 10px; border-radius: 50%; }
+.legend .dot { width: 10px; margin: 0 8px 0 2px; }
+.dot.strong { background: var(--strong); }
+.dot.mid { background: var(--mid); }
+.dot.weak { background: var(--weak); }
+.dot.face { background: #fff; }
+.cross { color: var(--lost); font-weight: bold; }
+.frame { height: 10px; border: 2px dashed var(--blue); }
+label { display: block; font-size: 14px; }
+input[type="range"] { width: 100%; margin: 8px 0 0; }
+#threshold { margin: 0; }
+.tips { padding-left: 20px; }
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
