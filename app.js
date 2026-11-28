@@ -7,7 +7,7 @@ import { analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText } from "./measure.mjs";
 
-export const VERSION = "M1-4";
+export const VERSION = "M1-5";
 const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
@@ -197,7 +197,8 @@ function render() {
   showSkin();
   showBreath();
   const m = state.measure;
-  if (m) setText("guide", "測定中 残り " + (m.remain ?? REC_SEC) + " 秒" + (m.away ? "\n大きく動いたか、顔が見えません" : "\n話さず、動かないでください"));
+  if (m?.computing) setText("guide", "測定が終わりました。計算しています");
+  else if (m) setText("guide", "測定中 残り " +(m.remain ?? REC_SEC) + " 秒" + (m.away ? "\n大きく動いたか、顔が見えません" : "\n話さず、動かないでください"));
   else if (video.srcObject) setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked }));
 }
 
@@ -287,6 +288,7 @@ function measureFrame(now) {
   const m = state.measure;
   if (m.t0 === null) m.t0 = now;
   m.lastFrame = performance.now();
+  if (m.computing) return;   // 終わりの計算中は、新しいコマを使わない
   const t = (now - m.t0) / 1000;
   const { neck, notch } = state.areas;
   const away = !neck || !notch || boxesShift(state.lock.fixed, { neck, notch }) > LOCK.releaseK;
@@ -296,26 +298,36 @@ function measureFrame(now) {
     if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
     state.sels[key].points = b.tracker.positions();
   }
-  if (t >= REC_SEC) {
-    const done = {};
-    for (const key of KEYS) {
-      const b = m.boxes[key];
-      done[key] = { count: b.count, result: b.usable ? analyze(b.samples) : null, pyr: b.pyr.usable ? b.pyr.result() : null };
-      drawWave(key, done[key].result); showWaveNote(key, waveText(b.count, done[key].result));
-      drawWave(key, done[key].pyr, "pyr"); showWaveNote(key, pyramidText(b.pyr.total, done[key].pyr), "pyr");
-    }
-    state.last = done; endMeasure();
-    setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
-    return;
-  }
-  // 途中の波形は、1秒ごとに1つずつ、順に計算する(首の点 → 胸骨上窩の点 → 首のピラミッド → 胸骨上窩のピラミッド)
+  if (t >= REC_SEC) { m.computing = true; m.remain = 0; finishMeasure(m); return; }
+  // 途中の波形は、点の動きだけ。1秒ごとに、枠を交互に計算する(ほかの方法は重いので、終わりに1回だけ)
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
     m.shownAt = now;
-    const turn = m.turn++ % 4, key = KEYS[turn % 2], b = m.boxes[key];
-    if (turn < 2 && b.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
-    if (turn >= 2 && b.pyr.usable) { const r = b.pyr.result(); drawWave(key, r, "pyr"); showWaveNote(key, pyramidText(b.pyr.total, r), "pyr"); }
+    const key = KEYS[m.turn++ % 2], b = m.boxes[key];
+    if (b.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
   }
   m.remain = Math.ceil(REC_SEC - t); m.away = away;
+}
+
+// 終わりの計算。1つずつ計算して、そのたびに画面を描き直す。途中で中止されたら、やめる
+async function finishMeasure(m) {
+  const steps = KEYS.flatMap((key) => ["wave", "pyr"].map((kind) => [key, kind])), done = {};
+  for (const key of KEYS) done[key] = { count: m.boxes[key].count, result: null, pyr: null };
+  for (let i = 0; i < steps.length; i++) {
+    setText("measureNote", "計算しています(" + (i + 1) + " / " + steps.length + ")。少し画面が止まることがあります");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    if (state.measure !== m) return;
+    const [key, kind] = steps[i], b = m.boxes[key];
+    if (kind === "wave") {
+      const r = (done[key].result = b.usable ? analyze(b.samples) : null);
+      drawWave(key, r); showWaveNote(key, waveText(b.count, r));
+    } else {
+      const r = (done[key].pyr = b.pyr.usable ? b.pyr.result() : null);
+      drawWave(key, r, "pyr"); showWaveNote(key, pyramidText(b.pyr.total, r), "pyr");
+    }
+  }
+  state.last = done; endMeasure();
+  setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
+  render();
 }
 
 function schedule() { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(onFrame); }

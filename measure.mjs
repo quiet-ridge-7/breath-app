@@ -60,7 +60,7 @@ export function waveText(count, result = null) {
 export function pyramidText(total, result = null) {
   if (total === null) return "測定していません";
   if (total < PYR.minPixels) return "波を作れません: 襟の線より上の画素が少なすぎます(" + total + " 個)";
-  if (!result) return "対象の画素 " + total + " 個。波形は、開始の " + MEASURE.liveAfter + " 秒後から順に出ます";
+  if (!result) return "対象の画素 " + total + " 個。波形は、測定の終わりに計算します";
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
   const rate = result.ok ? "回数: " + result.bpm.toFixed(1) + " 回/分" : "回数: 測り直し(" + result.message + ")";
   const detail = "対象の画素 " + total + " 個から、変化の大きい " + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + (q.causes ? "(顔のずれのコマ " + pct(q.causes.away) + ")" : "");
