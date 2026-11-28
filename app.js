@@ -2,19 +2,21 @@
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { COLLAR, collarArea, findCollar, smoothLine } from "./collar.mjs";
 
-export const VERSION = "S3";
+export const VERSION = "S3-襟";
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
-const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500;
+const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
 const COLORS = { strong: "#3ddc84", mid: "#ffd54f", weak: "#e57cff", lost: "#ff5252" };
 const FRAMES = { neck: { color: "#4da3ff", label: "首", dash: false }, notch: { color: "#ffab40", label: "胸骨上窩", dash: false }, wide: { color: "#4da3ff", label: "全体", dash: true } };
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const crop = document.createElement("canvas"), cctx = crop.getContext("2d", { willReadFrequently: true });
+const small = document.createElement("canvas"), sctx = small.getContext("2d", { willReadFrequently: true });
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
+const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), collar: null, collarAt: 0, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
@@ -92,6 +94,34 @@ function detect(now) {
 
 const videoPoints = (sel) => sel.points.map((p) => ({ x: sel.cut.x + p.x, y: sel.cut.y + p.y, ok: p.ok, score: p.score }));
 
+// 襟の線を探す。範囲は、首の枠(固定中は固定した位置)から決める
+function updateCollar(now) {
+  state.collarAt = now;
+  const area = state.wide ? null : collarArea(shown("neck"));
+  const box = area && toBox(area, overlay.width, overlay.height);
+  if (!box) { state.collar = null; return; }
+  // 横幅をそろえて縮めてから、白黒にする(速く、ざらつきに強くなる)
+  const w = COLLAR.width, h = Math.max(1, Math.round((box.h * w) / box.w));
+  if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
+  sctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, w, h);
+  const res = findCollar(blur(toGray(sctx.getImageData(0, 0, w, h).data, w, h), w, h), w, h);
+  const prev = state.collar;
+  if (res.found) {
+    // 縮めた画像の線を、前の線となめらかにつないでから、映像の画素に戻す
+    const same = prev && Math.abs(prev.box.x - box.x) < 8 && Math.abs(prev.box.y - box.y) < 8 && prev.box.w === box.w;
+    const ys = smoothLine(same ? prev.ys : null, res.ys);
+    state.collar = { box, ys, at: now, points: ys.map((y, i) => ({ x: box.x + ((i + 0.5) * box.w) / w, y: box.y + ((y + 0.5) * box.h) / h })) };
+  } else if (prev && now - prev.at > COLLAR_HOLD_MS) state.collar = null;
+}
+
+function drawCollar(k) {
+  const pts = state.collar?.points;
+  if (!pts) return;
+  octx.strokeStyle = "#00e5ff"; octx.lineWidth = 3 * k; octx.beginPath();
+  pts.forEach((p, i) => (i ? octx.lineTo(p.x, p.y) : octx.moveTo(p.x, p.y)));
+  octx.stroke();
+}
+
 // 固定の判定を進める。固定した時と解除した時は、点を選び直す
 function updateLock(now) {
   const { neck, notch } = state.areas;
@@ -129,6 +159,8 @@ function render() {
     if (area) regions.push({ key, area, box: toBox(area, overlay.width, overlay.height), counts: c });
     lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—"));
   }
+  drawCollar(k);
+  if (!state.wide) lines.push("襟の線: " + (state.collar ? "表示中" : "見つかりません"));
   if (state.face) {
     octx.fillStyle = "#fff";
     for (const i of Object.values(FACE)) { octx.beginPath(); octx.arc(state.face[i].x * overlay.width, state.face[i].y * overlay.height, 3.5 * k, 0, 2 * Math.PI); octx.fill(); }
@@ -151,6 +183,7 @@ function onFrame(now) {
     else if (!sel || (!state.lock.locked && (now - sel.at >= RESELECT_MS || areaMoved(sel.area, area)))) select(key, now);
     else { sel.tracker.update(grab(sel.cut)); sel.points = sel.tracker.positions(); }
   }
+  if (now - state.collarAt >= COLLAR_MS) updateCollar(now);
   render();
 }
 
@@ -174,13 +207,14 @@ $("pause").addEventListener("click", () => {
 const showThreshold = () => { $("threshold").textContent = "強さの下限: " + state.minScore.toFixed(2) + "(最初は " + DEFAULT_MIN_SCORE.toFixed(2) + ")"; };
 $("slider").addEventListener("input", () => { state.minScore = minScoreFromSlider(Number($("slider").value)); showThreshold(); reselectAll(); render(); });
 $("wide").addEventListener("change", () => {
-  state.wide = $("wide").checked; state.areas = {}; state.sels = {}; state.lock = newLock();
+  state.wide = $("wide").checked; state.areas = {}; state.sels = {}; state.lock = newLock(); state.collar = null;
   if (state.face) { placeAreas(false); reselectAll(); }
   render();
 });
 
 window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
+  collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
     const s = state.sels[k];
     return [k, { area: { ...shown(k) }, selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];

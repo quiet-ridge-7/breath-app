@@ -74,6 +74,7 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
     window.__face = null;
     if (location.search.includes("fake=1")) window.__FACE_FAKE__ = { detectForVideo() { return { faceLandmarks: window.__face ? [window.__face] : [] }; } };
+    if (location.search.includes("gum=collar") || location.search.includes("gum=plain")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { x.fillStyle = "#b4b4b4"; x.fillRect(0, 0, 640, 480); if (location.search.includes("gum=collar")) { x.fillStyle = "#3c3c3c"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -84,6 +85,7 @@ try {
   await load();
   await waitFor(`document.getElementById("video").videoWidth > 0`, "偽のカメラの映像");
   await waitFor(`/顔の部品の準備ができました/.test(document.getElementById("status").textContent)`, "顔の部品の読み込み", 60000);
+  await waitFor(`/カメラが映っています/.test(document.getElementById("status").textContent)`, "カメラの表示");   // 部品の読み込みの直後は、まだ次のコマが処理されていないことがある
   check("A1 本物の顔の部品(MediaPipe)が読み込めて、カメラが映る", /カメラが映っています\(640 × 480\)/.test(await text("#status")), await text("#status"));
   await waitFor(`document.getElementById("guide").textContent.includes("顔が見つかりません")`, "顔なしの案内");
   await sleep(1500);
@@ -181,6 +183,32 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   await sleep(500);
   check("B17 幅 390 でも、横にはみ出さない", (await ev(`document.documentElement.scrollWidth`)) <= 390, String(await ev(`document.documentElement.scrollWidth`)));
+
+  // ---- 襟の線 ----
+  await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  await load("?gum=collar&fake=1");
+  await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(襟)");
+  await setFace({ cx: 320, top: 50, h: 160, w: 120 });
+  await waitFor(`window.__breath2().collar?.length > 100`, "襟の線", 8000);
+  await sleep(600);
+  const col = (await st()).collar;
+  const off = Math.max(...col.slice(4, -4).map((p) => Math.abs(p.y - (270 - Math.abs(p.x - 320) * 0.3))));
+  check("E1 本物の画面の流れで、V字の襟の線が出る(ずれ 4画素以内。幅は顔の幅)", off <= 4 && col[0].x >= 259 && col[0].x < 263 && col[col.length - 1].x > 377 && col[col.length - 1].x <= 381, off.toFixed(1) + " " + col[0].x + " " + col[col.length - 1].x);
+  const blue = await ev(`(() => { const d = document.getElementById("overlay").getContext("2d"), c = window.__breath2().collar; return c.filter((p, i) => i % 8 === 4).filter((p) => { const q = d.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data; return q[3] > 100 && q[2] > 150; }).length / c.filter((p, i) => i % 8 === 4).length; })()`);
+  check("E2 線が画面に描かれ、「襟の線: 表示中」と出る", blue > 0.7 && /襟の線: 表示中/.test(await text("#counts")), blue + " " + (await text("#counts")));
+  await toggle(true); await sleep(500);
+  check("E3 「首のあたり全体」の画面では、襟の線は出さない", (await st()).collar === null);
+  await toggle(false);
+  await waitFor(`window.__breath2().collar?.length > 100`, "襟の線(戻る)", 8000);
+  await setFace(null);
+  await waitFor(`window.__breath2().collar === null`, "顔が消えると線も消える", 8000);
+  check("E4 顔が無くなると、襟の線も消える", true);
+  await load("?gum=plain&fake=1");
+  await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(境目なし)");
+  await setFace({ cx: 320, top: 50, h: 160, w: 120 });
+  await waitFor(`window.__breath2().regions.neck`, "枠");
+  await sleep(1500);
+  check("E5 境目の無い映像では、線を出さず、「見つかりません」", (await st()).collar === null && /襟の線: 見つかりません/.test(await text("#counts")), await text("#counts"));
 
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
