@@ -49,15 +49,24 @@ check("G13 つまみ: 左端 = 5、右端 = 0.1、右ほど下がる。逆の計
 for (const h of [160, 250, 330]) {
   const w = h * 0.75, top = 30, b = twoBoxes(makeFace({ frame: F, top, h, w }), F.w, F.h), chin = top + h;
   const ok = ["neck", "notch"].every((k) => near(b[k].w, w * BOXES[k].widthK) && near(b[k].h, h * BOXES[k].heightK) && near(b[k].x + b[k].w / 2, 640) && near(b[k].y + b[k].h / 2, chin + h * BOXES[k].downK));
-  check(`G16 顔の高さ ${h}: 2つの枠の大きさと位置が、顔に比例する。首が上、胸骨上窩が下で、重ならない`, ok && b.neck.y > chin && b.neck.y + b.neck.h < b.notch.y && b.notch.w < b.neck.w, JSON.stringify(b));
+  check(`G16 顔の高さ ${h}: 2つの枠の大きさと位置が、顔に比例する。首はあごのすぐ下、胸骨上窩はその下で、小さい`, ok && Math.abs(b.neck.y - chin) < h * 0.05 && b.neck.y + b.neck.h / 2 < b.notch.y + b.notch.h / 2 && b.notch.w < b.neck.w, JSON.stringify(b));
 }
 {
   const s = twoBoxes(makeFace({ frame: F, top: 60, h: 220 }), F.w, F.h), t = twoBoxes(makeFace({ frame: F, top: 60, h: 220, roll: 15 }), F.w, F.h);
   const dn = (k) => s[k].x - t[k].x;
-  check("G17 顔が傾くと、下の枠ほど、横に大きくずれる", dn("neck") > 50 && dn("notch") > dn("neck") + 20, dn("neck") + " " + dn("notch"));
+  const want = (k) => Math.sin((15 * Math.PI) / 180) * 220 * (1 + BOXES[k].downK);   // 傾きの中心は額なので、あごまでの分(1)も含む
+  check("G17 顔が傾くと、下の枠ほど、横に大きくずれる", near(dn("neck"), want("neck"), 1) && near(dn("notch"), want("notch"), 1) && dn("notch") > dn("neck"), dn("neck") + " " + dn("notch"));
   check("G18 顔が分からない時は null", twoBoxes(null, 1280, 720) === null && twoBoxes([], 1280, 720) === null);
   const p = inflate({ x: 100, y: 200, w: 50, h: 40 }, 14, 640, 480), q = inflate({ x: 0, y: 460, w: 50, h: 20 }, 14, 640, 480);
   check("G19 四角を広げる(画面の外には出ない)", p.x === 86 && p.y === 186 && p.w === 78 && p.h === 68 && q.x === 0 && q.y + q.h === 480 && q.w === 64, JSON.stringify([p, q]));
+}
+{
+  // 画面に描かれた枠(目で読み取った画素): 首 x144〜235, y281〜315 / 胸骨上窩 x171〜210, y304〜340。顔の点: 額(190,86) あご(185,285) 左右(110,171)(269,173)
+  const W = 420, H = 415, lm = [];
+  for (const [i, x, y] of [[10, 190, 86], [152, 185, 285], [234, 110, 171], [454, 269, 173]]) lm[i] = { x: x / W, y: y / H };
+  const b = twoBoxes(lm, W, H);
+  const close = (a, x0, y0, x1, y1) => near(a.x, x0, 8) && near(a.y, y0, 6) && near(a.x + a.w, x1, 8) && near(a.y + a.h, y1, 6);
+  check("G20 描かれた首の枠と胸骨上窩の枠に、近い位置と大きさになる", close(b.neck, 144, 281, 235, 315) && close(b.notch, 171, 304, 210, 340), JSON.stringify(b));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

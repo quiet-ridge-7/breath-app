@@ -2,7 +2,8 @@
 export const FACE = { forehead: 10, chin: 152, sideA: 234, sideB: 454 };   // MediaPipe の顔の点の番号
 export const AREA = { heightK: 1.1, widthK: 1.1, gapK: 0.02 };              // ★仮の値: 顔の高さ・幅の何倍か。gapK = あごからの、すき間
 // ★仮の値: 2つの枠。downK = あごから中心まで(顔の高さの何倍)、widthK = 顔の幅の何倍、heightK = 顔の高さの何倍
-export const BOXES = { neck: { downK: 0.30, widthK: 0.75, heightK: 0.40 }, notch: { downK: 0.75, widthK: 0.40, heightK: 0.30 } };
+// 本人が画面に描いた枠(1枚の画像)から読み取った値。姿勢で変わるので、仮の値。2つの枠は少し重なる
+export const BOXES = { neck: { downK: 0.07, widthK: 0.57, heightK: 0.17 }, notch: { downK: 0.19, widthK: 0.25, heightK: 0.18 } };
 export const NAMES = { neck: "首の枠", notch: "胸骨上窩の枠", wide: "首のあたり全体" };
 export const MIN_BOX_POINTS = 5;
 export const STRENGTH = { strong: 4, mid: 1.5 };                            // ★仮の値: 模様の強さの区切り
@@ -51,7 +52,7 @@ export function inflate(box, pad, vw, vh) {
 }
 
 // 画面の中の部分を、整数の四角にする。小さすぎる時は null
-export function toBox(area, vw, vh, min = 40) {
+export function toBox(area, vw, vh, min = 24) {
   if (!area) return null;
   const x = Math.max(0, Math.round(area.x)), y = Math.max(0, Math.round(area.y));
   const w = Math.min(vw, Math.round(area.x + area.w)) - x, h = Math.min(vh, Math.round(area.y + area.h)) - y;

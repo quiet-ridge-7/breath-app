@@ -4,7 +4,7 @@ import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 
 export const VERSION = "S2";
-const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 8 };   // 追跡の設定(点を多めに、細かく散らす)
+const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500;
 const COLORS = { strong: "#3ddc84", mid: "#ffd54f", weak: "#e57cff", lost: "#ff5252" };

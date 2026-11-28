@@ -101,8 +101,8 @@ try {
   await sleep(500);
   const b = (await st()).regions;
   const mid = (a) => ({ x: a.x + a.w / 2, y: a.y + a.h / 2 });
-  check("B1 首の枠が、あごの下に出る(幅 90、高さ 64、中心はあごから 48)", Math.abs(b.neck.area.w - 90) < 1 && Math.abs(b.neck.area.h - 64) < 1 && Math.abs(mid(b.neck.area).x - 320) < 1 && Math.abs(mid(b.neck.area).y - 258) < 1, JSON.stringify(b.neck.area));
-  check("B2 胸骨上窩の枠が、その下に出る(幅 48、高さ 48、中心はあごから 120)。重ならない", Math.abs(b.notch.area.w - 48) < 1 && Math.abs(b.notch.area.h - 48) < 1 && Math.abs(mid(b.notch.area).y - 330) < 1 && b.notch.area.y > b.neck.area.y + b.neck.area.h, JSON.stringify(b.notch.area));
+  check("B1 首の枠が、あごのすぐ下に出る(幅 68.4、高さ 27.2、中心はあごから 11.2)", Math.abs(b.neck.area.w - 68.4) < 1 && Math.abs(b.neck.area.h - 27.2) < 1 && Math.abs(mid(b.neck.area).x - 320) < 1 && Math.abs(mid(b.neck.area).y - 221.2) < 1, JSON.stringify(b.neck.area));
+  check("B2 胸骨上窩の枠が、その下に出る(幅 30、高さ 28.8、中心はあごから 30.4)", Math.abs(b.notch.area.w - 30) < 1 && Math.abs(b.notch.area.h - 28.8) < 1 && Math.abs(mid(b.notch.area).y - 240.4) < 1, JSON.stringify(b.notch.area));
   const inside = (r) => r.points.every((p) => p.x >= r.box.x - 1 && p.x <= r.box.x + r.box.w + 1 && p.y >= r.box.y - 1 && p.y <= r.box.y + r.box.h + 1);
   check("B3 特徴点は、それぞれの枠の中に出る", inside(b.neck) && inside(b.notch), JSON.stringify([b.neck.points.length, b.notch.points.length]));
   const spread = (r) => { const xs = r.points.map((p) => p.x), ys = r.points.map((p) => p.y); return [(Math.max(...xs) - Math.min(...xs)) / r.box.w, (Math.max(...ys) - Math.min(...ys)) / r.box.h]; };
@@ -136,11 +136,11 @@ try {
   await waitFor(`(() => { const s = window.__breath2(), r = s.regions; return !s.paused && r.notch && ["neck", "notch"].every((k) => Math.abs(r[k].area.x + r[k].area.w / 2 - 450) < 2 && r[k].box && Math.abs(r[k].box.x - r[k].area.x) < 6); })()`, "再開して追従");
   check("B13 「再開」で動き出し、2つの枠と点が顔に追従する", (await text("#pause")) === "止める");
 
-  await setFace({ cx: 320, top: 200, h: 160, w: 120 });
+  await setFace({ cx: 320, top: 288, h: 160, w: 120 });
   await waitFor(`document.getElementById("guide").textContent.includes("胸骨上窩の枠が画面の外")`, "胸骨上窩が画面の外");
   check("B14 胸骨上窩だけが画面の外の時は、そう案内する", !!(await st()).regions.neck);
   await setFace({ cx: 320, top: 50, h: 100, w: 75 });
-  await waitFor(`document.getElementById("guide").textContent.includes("胸骨上窩の枠が小さすぎ")`, "小さすぎる");
+  await waitFor(`document.getElementById("guide").textContent.includes("の枠が小さすぎ")`, "小さすぎる");
   check("B15 顔が遠く、枠が小さすぎる時は、「近づいて」と案内する", true);
   await setFace(null);
   await waitFor(`document.getElementById("guide").textContent.includes("顔が見つかりません") && Object.keys(window.__breath2().regions).length === 0`, "顔が消える");
