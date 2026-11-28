@@ -2,12 +2,13 @@
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
-import { COLLAR, collarArea, findCollar, smoothLine } from "./collar.mjs";
+import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, smoothLine } from "./collar.mjs";
 
-export const VERSION = "S3-襟";
+export const VERSION = "S3-襟2";
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
+const SKIN_POINTS = [151, 50, 280], PATCH = 10;   // 肌の色の見本を取る顔の点(額と、左右の頬)と、見本の大きさ
 const COLORS = { strong: "#3ddc84", mid: "#ffd54f", weak: "#e57cff", lost: "#ff5252" };
 const FRAMES = { neck: { color: "#4da3ff", label: "首", dash: false }, notch: { color: "#ffab40", label: "胸骨上窩", dash: false }, wide: { color: "#4da3ff", label: "全体", dash: true } };
 
@@ -15,8 +16,10 @@ const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
 const crop = document.createElement("canvas"), cctx = crop.getContext("2d", { willReadFrequently: true });
 const small = document.createElement("canvas"), sctx = small.getContext("2d", { willReadFrequently: true });
+const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
+patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), collar: null, collarAt: 0, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
+const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
@@ -94,6 +97,19 @@ function detect(now) {
 
 const videoPoints = (sel) => sel.points.map((p) => ({ x: sel.cut.x + p.x, y: sel.cut.y + p.y, ok: p.ok, score: p.score }));
 
+// 顔の頬と額から、肌の色の見本を取る(顔が一瞬見えない時は、前の見本を使う)
+function sampleSkin() {
+  const lm = state.face;
+  if (!lm || SKIN_POINTS.some((i) => !lm[i])) return;
+  const side = Math.max(6, Math.abs(lm[454].x - lm[234].x) * overlay.width * 0.08);
+  const patches = SKIN_POINTS.map((i) => {
+    pctx.drawImage(video, lm[i].x * overlay.width - side / 2, lm[i].y * overlay.height - side / 2, side, side, 0, 0, PATCH, PATCH);
+    return pctx.getImageData(0, 0, PATCH, PATCH).data;
+  });
+  const next = skinReference(patches), prev = state.skin;
+  if (next) state.skin = prev ? { r: prev.r + (next.r - prev.r) * 0.3, g: prev.g + (next.g - prev.g) * 0.3, tol: prev.tol + (next.tol - prev.tol) * 0.3 } : next;
+}
+
 // 襟の線を探す。範囲は、首の枠(固定中は固定した位置)から決める
 function updateCollar(now) {
   state.collarAt = now;
@@ -104,13 +120,15 @@ function updateCollar(now) {
   const w = COLLAR.width, h = Math.max(1, Math.round((box.h * w) / box.w));
   if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
   sctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, w, h);
-  const res = findCollar(blur(toGray(sctx.getImageData(0, 0, w, h).data, w, h), w, h), w, h);
+  const rgba = sctx.getImageData(0, 0, w, h).data;
+  sampleSkin();
+  const res = findCollarWithSkin(blur(toGray(rgba, w, h), w, h), state.skin && skinMap(rgba, w, h, state.skin), w, h);
   const prev = state.collar;
   if (res.found) {
     // 縮めた画像の線を、前の線となめらかにつないでから、映像の画素に戻す
     const same = prev && Math.abs(prev.box.x - box.x) < 8 && Math.abs(prev.box.y - box.y) < 8 && prev.box.w === box.w;
     const ys = smoothLine(same ? prev.ys : null, res.ys);
-    state.collar = { box, ys, at: now, points: ys.map((y, i) => ({ x: box.x + ((i + 0.5) * box.w) / w, y: box.y + ((y + 0.5) * box.h) / h })) };
+    state.collar = { box, ys, at: now, mode: res.mode, above: res.above, below: res.below, points: ys.map((y, i) => ({ x: box.x + ((i + 0.5) * box.w) / w, y: box.y + ((y + 0.5) * box.h) / h })) };
   } else if (prev && now - prev.at > COLLAR_HOLD_MS) state.collar = null;
 }
 
@@ -160,7 +178,7 @@ function render() {
     lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—"));
   }
   drawCollar(k);
-  if (!state.wide) lines.push("襟の線: " + (state.collar ? "表示中" : "見つかりません"));
+  if (!state.wide) lines.push(collarText(state.collar));
   if (state.face) {
     octx.fillStyle = "#fff";
     for (const i of Object.values(FACE)) { octx.beginPath(); octx.arc(state.face[i].x * overlay.width, state.face[i].y * overlay.height, 3.5 * k, 0, 2 * Math.PI); octx.fill(); }
@@ -215,6 +233,7 @@ $("wide").addEventListener("change", () => {
 window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
+  collarInfo: state.collar && { mode: state.collar.mode, above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
     const s = state.sels[k];
     return [k, { area: { ...shown(k) }, selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];

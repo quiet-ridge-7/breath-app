@@ -74,7 +74,7 @@ try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
     window.__face = null;
     if (location.search.includes("fake=1")) window.__FACE_FAKE__ = { detectForVideo() { return { faceLandmarks: window.__face ? [window.__face] : [] }; } };
-    if (location.search.includes("gum=collar") || location.search.includes("gum=plain")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { x.fillStyle = "#b4b4b4"; x.fillRect(0, 0, 640, 480); if (location.search.includes("gum=collar")) { x.fillStyle = "#3c3c3c"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    if (/gum=(collar|beige|gray|plain)/.test(location.search)) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const kind = /gum=(\\w+)/.exec(location.search)[1]; x.fillStyle = kind === "gray" || kind === "plain" ? "#b4b4b4" : "rgb(200,150,125)"; x.fillRect(0, 0, 640, 480); if (kind === "gray" || kind === "plain") { x.fillStyle = "rgb(200,150,125)"; x.fillRect(220, 20, 200, 185); } if (kind !== "plain") { x.fillStyle = kind === "beige" ? "rgb(165,125,105)" : kind === "gray" ? "#3c3c3c" : "rgb(50,60,90)"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -195,7 +195,7 @@ try {
   const off = Math.max(...col.slice(4, -4).map((p) => Math.abs(p.y - (270 - Math.abs(p.x - 320) * 0.3))));
   check("E1 本物の画面の流れで、V字の襟の線が出る(ずれ 4画素以内。幅は顔の幅)", off <= 4 && col[0].x >= 259 && col[0].x < 263 && col[col.length - 1].x > 377 && col[col.length - 1].x <= 381, off.toFixed(1) + " " + col[0].x + " " + col[col.length - 1].x);
   const blue = await ev(`(() => { const d = document.getElementById("overlay").getContext("2d"), c = window.__breath2().collar; return c.filter((p, i) => i % 8 === 4).filter((p) => { const q = d.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data; return q[3] > 100 && q[2] > 150; }).length / c.filter((p, i) => i % 8 === 4).length; })()`);
-  check("E2 線が画面に描かれ、「襟の線: 表示中」と出る", blue > 0.7 && /襟の線: 表示中/.test(await text("#counts")), blue + " " + (await text("#counts")));
+  check("E2 線が画面に描かれ、「襟の線: 表示中」と出る", blue > 0.7 && /襟の線: 表示中\(線の上の肌 (9\d|100)% \/ 下の肌 \d%\)/.test(await text("#counts")) && (await st()).collarInfo.mode === "skin", blue + " " + (await text("#counts")));
   await toggle(true); await sleep(500);
   check("E3 「首のあたり全体」の画面では、襟の線は出さない", (await st()).collar === null);
   await toggle(false);
@@ -209,6 +209,12 @@ try {
   await waitFor(`window.__breath2().regions.neck`, "枠");
   await sleep(1500);
   check("E5 境目の無い映像では、線を出さず、「見つかりません」", (await st()).collar === null && /襟の線: 見つかりません/.test(await text("#counts")), await text("#counts"));
+
+  const open = async (kind) => { await load("?gum=" + kind + "&fake=1"); await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備 " + kind); await setFace({ cx: 320, top: 50, h: 160, w: 120 }); await waitFor(`window.__breath2().regions.neck`, "枠 " + kind); await sleep(1500); };
+  await open("beige");
+  check("E6 肌に近い色の服では、明るさで線を出し、そのことを表示する", (await st()).collarInfo?.mode === "similar" && /下も肌の色/.test(await text("#counts")), await text("#counts"));
+  await open("gray");
+  check("E7 上が肌の色でない境目は、線にしない", (await st()).collar === null && /襟の線: 見つかりません/.test(await text("#counts")), await text("#counts"));
 
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");

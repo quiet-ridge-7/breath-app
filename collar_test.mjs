@@ -1,7 +1,7 @@
 // collar_test.mjs — 作り物の画像で、襟の線の検出を確かめる。  実行: node collar_test.mjs
-import { COLLAR, collarArea, findCollar, smoothLine } from "./collar.mjs";
+import { COLLAR, SKIN, collarArea, findCollar, findCollarWithSkin, skinReference, skinMap, collarText, smoothLine } from "./collar.mjs";
 import { twoBoxes } from "./guide.mjs";
-import { blur } from "./track.mjs";
+import { blur, toGray } from "./track.mjs";
 import { makeTexture, rand } from "./test_images.mjs";
 import { makeFace } from "./test_face.mjs";
 
@@ -57,6 +57,44 @@ const ucurve = (x) => 66 - ((x - 80) * (x - 80)) / 220;
   check("C11 首の枠が無い時は、範囲なし。小さすぎる画像は、見つからない", collarArea(null) === null && !findCollar(new Float32Array(100), 10, 10).found);
   const p = [10, 10, 10], q = smoothLine(p, [12, 12, 12]), far = smoothLine(p, [40, 40, 40]);
   check("C12 線は、なめらかにつなぐ。大きく変わった時は、すぐ移る", q[0] === 11 && far[0] === 40 && smoothLine(p, null) === null);
+}
+// ---- 肌の色も使う ----
+const SKINC = [200, 150, 125], BLUE = [50, 60, 90], BEIGE = [165, 125, 105], GRAY = [180, 180, 180];
+const dim = (c, k) => c.map((v) => v * k);
+// color(x, y) で色を決めた画像
+function rgbScene(color, noise = 3, seed = 1) {
+  const d = new Uint8ClampedArray(W * H * 4), r = rand(seed);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = color(x, y), n = (r() - 0.5) * 2 * noise, p = (y * W + x) * 4; d[p] = c[0] + n; d[p + 1] = c[1] + n; d[p + 2] = c[2] + n; d[p + 3] = 255; }
+  return d;
+}
+const ref = skinReference([rgbScene(() => SKINC), rgbScene(() => dim(SKINC, 0.8))]);
+const run = (color, r = ref) => { const d = rgbScene(color); return findCollarWithSkin(blur(toGray(d, W, H), W, H), r && skinMap(d, W, H, r), W, H); };
+{
+  check("S1 顔の画素から、肌の色の見本が作れる。暗すぎる画素だけでは作れない", ref && Math.abs(ref.r - 200 / 475) < 0.01 && ref.tol >= SKIN.tolMin && ref.tol <= SKIN.tolMax && skinReference([rgbScene(() => [5, 5, 5], 0)]) === null, JSON.stringify(ref));
+  check("S1b 灰色に近い色(白黒の映像など)は、肌の見本にしない", skinReference([rgbScene(() => GRAY)]) === null);
+  const m = skinMap(rgbScene((x) => (x < 40 ? SKINC : x < 80 ? dim(SKINC, 0.45) : x < 120 ? BLUE : GRAY), 0), W, H, ref);
+  const at = (x) => m[50 * W + x];
+  check("S2 影で暗い肌も肌の色。青い服や灰色は違う", at(20) > 0.9 && at(60) > 0.9 && at(100) < 0.1 && at(140) < 0.1, [at(20), at(60), at(100), at(140)].join(" "));
+}
+{
+  const a = run((x, y) => (y < vee(x) ? SKINC : BLUE));
+  check("S3 上が肌、下が青い服: 肌色の線を見つける", a.mode === "skin" && err(a, vee) <= 3 && a.above > 0.95 && a.below < 0.05, JSON.stringify([a.mode, err(a, vee), a.above, a.below]));
+  // あごの影(肌の中の、強い明るさの境目)があっても、襟の線を選ぶ
+  const shadow = (x, y) => (y < vee(x) ? (y < 18 ? dim(SKINC, 0.4) : SKINC) : [120, 140, 190]);
+  const b = run(shadow), plain = findCollar(blur(toGray(rgbScene(shadow), W, H), W, H), W, H);
+  check("S4 あごの影の方が強くても、肌色の条件で、襟の線を選ぶ(明るさだけだと、影を選ぶ)", b.mode === "skin" && err(b, vee) <= 3 && err(plain, vee) > 10, JSON.stringify([b.mode, err(b, vee), err(plain, vee)]));
+  const same = run((x, y) => (y < vee(x) ? SKINC : [120, 175, 150]));
+  check("S5 服と肌の明るさが同じでも、色が違えば見つける", same.mode === "skin" && err(same, vee) <= 3, JSON.stringify([same.mode, err(same, vee)]));
+  const dark = run((x, y) => (y < vee(x) ? dim(SKINC, 0.5) : BLUE));
+  check("S6 首が影で暗くても、見つける", dark.mode === "skin" && err(dark, vee) <= 3, JSON.stringify([dark.mode, err(dark, vee)]));
+  const bg = run((x, y) => (y < vee(x) ? GRAY : BLUE));
+  check("S7 上が肌の色でない境目は、線にしない", !bg.found, JSON.stringify(bg.mode));
+  const beige = run((x, y) => (y < vee(x) ? SKINC : BEIGE));
+  check("S8 肌に近い色の服: 明るさの線に切り替え、「similar」とする", beige.mode === "similar" && err(beige, vee) <= 3 && beige.below > 0.7, JSON.stringify([beige.mode, err(beige, vee), beige.below]));
+  check("S9 肌だけ(境目なし)では、線を出さない", !run(() => SKINC).found);
+  const nr = run((x, y) => (y < vee(x) ? GRAY : BLUE), null);
+  check("S10 肌の見本が無い時は、明るさだけで探して「noref」とする", nr.mode === "noref" && err(nr, vee) <= 3, nr.mode);
+  check("S11 画面の文", /見つかりません/.test(collarText(null)) && /線の上の肌 90% \/ 下の肌 5%/.test(collarText({ mode: "skin", above: 0.9, below: 0.05 })) && /下も肌の色/.test(collarText({ mode: "similar", above: 0.9, below: 0.9 })) && /見本が取れない/.test(collarText({ mode: "noref", above: 0, below: 0 })));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);
