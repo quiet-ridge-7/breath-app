@@ -28,6 +28,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .frame { height: 10px; border: 2px solid var(--blue); }
 .frame.notch { border-color: #ffab40; }
 .line { height: 3px; background: #00e5ff; vertical-align: middle; }
+[hidden] { display: none !important; }
+#skin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.card { padding: 8px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
+.card.notch { border-color: #ffab40; }
+.card span { display: block; font-size: 14px; }
+.card b { display: block; font-size: 38px; line-height: 1.2; }
+.card small { display: block; min-height: 1.4em; font-size: 12px; color: var(--sub); }
 .check { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }

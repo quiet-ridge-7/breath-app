@@ -229,11 +229,17 @@ try {
   await sleep(800);
   const sh = await st(), ct = await text("#counts");
   check("P1 襟の線の上下で、肌の割合が出る(首はほぼ全部が線より上、胸骨上窩は一部だけ)", sh.collarInfo.sure && sh.regions.neck.skin >= 0.85 && sh.regions.notch.skin > 0.2 && sh.regions.notch.skin < 0.6, JSON.stringify([sh.regions.neck.skin, sh.regions.notch.skin]));
-  check("P2 右の欄に、2つの枠の肌の割合が出る", ct.includes("肌 " + Math.round(sh.regions.neck.skin * 100) + "%") && (ct.match(/ \/ 肌 \d+%/g) || []).length === 2, ct);
+  const pct = (v) => Math.round(v * 100) + "%";
+  const shown = [await text("#skinNeck"), await text("#skinNotch")];
+  check("P2 右の欄に、2つの枠の肌の割合が大きく出る(参考の文字はない。点の数の欄には重ねて出さない)", shown[0] === pct(sh.regions.neck.skin) && shown[1] === pct(sh.regions.notch.skin) && (await text("#skinNeckNote")) === "" && !/肌 \d/.test(ct.split("襟の線")[0]) && (await ev(`(() => { const a = document.getElementById("skin").getBoundingClientRect(), v = document.getElementById("stage").getBoundingClientRect(); return a.left >= v.right && parseFloat(getComputedStyle(document.getElementById("skinNeck")).fontSize) >= 30; })()`)), JSON.stringify(shown) + " " + ct);
   await open("gray");
-  check("P3 点線(参考)の時は、「参考」と付ける", (await text("#counts")).match(/肌 \d+%\(参考\)/g)?.length === 2, await text("#counts"));
+  check("P3 点線(参考)の時は、「参考」と付ける", /^\d+%$/.test(await text("#skinNeck")) && /参考/.test(await text("#skinNeckNote")) && /参考/.test(await text("#skinNotchNote")), (await text("#skinNeck")) + " " + (await text("#skinNeckNote")));
   await toggle(true); await sleep(300);
-  check("P4 「首のあたり全体」の画面では、肌の割合は出さない", !/ 肌 /.test((await text("#counts")).split("\n")[0]));
+  check("P4 「首のあたり全体」の画面では、肌の割合の欄を隠す", await ev(`getComputedStyle(document.getElementById("skin")).display === "none"`));
+  await toggle(false);
+  await setFace(null);
+  await waitFor(`document.getElementById("skinNeck").textContent === "—" && document.getElementById("skinNotchNote").textContent === ""`, "顔が無い時は「—」", 8000);
+  check("P5 顔が無い時は、「—」になる", true);
 
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
