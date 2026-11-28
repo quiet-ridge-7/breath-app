@@ -4,7 +4,7 @@ import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, smoothLine } from "./collar.mjs";
 
-export const VERSION = "S3-襟2";
+export const VERSION = "S3-襟3";
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
@@ -124,20 +124,22 @@ function updateCollar(now) {
   sampleSkin();
   const res = findCollarWithSkin(blur(toGray(rgba, w, h), w, h), state.skin && skinMap(rgba, w, h, state.skin), w, h);
   const prev = state.collar;
+  // 条件に合う線(実線)が出た直後に、一瞬だけ合わなくなった時は、前の線を残す(ちらつきを防ぐ)
+  if (prev?.sure && !res.sure && now - prev.at <= COLLAR_HOLD_MS) return;
   if (res.found) {
     // 縮めた画像の線を、前の線となめらかにつないでから、映像の画素に戻す
     const same = prev && Math.abs(prev.box.x - box.x) < 8 && Math.abs(prev.box.y - box.y) < 8 && prev.box.w === box.w;
     const ys = smoothLine(same ? prev.ys : null, res.ys);
-    state.collar = { box, ys, at: now, mode: res.mode, above: res.above, below: res.below, points: ys.map((y, i) => ({ x: box.x + ((i + 0.5) * box.w) / w, y: box.y + ((y + 0.5) * box.h) / h })) };
-  } else if (prev && now - prev.at > COLLAR_HOLD_MS) state.collar = null;
+    state.collar = { box, ys, at: now, mode: res.mode, sure: res.sure, why: res.why, above: res.above, below: res.below, points: ys.map((y, i) => ({ x: box.x + ((i + 0.5) * box.w) / w, y: box.y + ((y + 0.5) * box.h) / h })) };
+  } else state.collar = null;
 }
 
 function drawCollar(k) {
   const pts = state.collar?.points;
   if (!pts) return;
-  octx.strokeStyle = "#00e5ff"; octx.lineWidth = 3 * k; octx.beginPath();
+  octx.strokeStyle = "#00e5ff"; octx.lineWidth = 3 * k; octx.setLineDash(state.collar.sure ? [] : [7 * k, 6 * k]); octx.beginPath();
   pts.forEach((p, i) => (i ? octx.lineTo(p.x, p.y) : octx.moveTo(p.x, p.y)));
-  octx.stroke();
+  octx.stroke(); octx.setLineDash([]);
 }
 
 // 固定の判定を進める。固定した時と解除した時は、点を選び直す
@@ -233,7 +235,7 @@ $("wide").addEventListener("change", () => {
 window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
-  collarInfo: state.collar && { mode: state.collar.mode, above: state.collar.above, below: state.collar.below },
+  collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
     const s = state.sels[k];
     return [k, { area: { ...shown(k) }, selectedAt: s ? s.at : null, box: s ? { ...s.box } : null, points: s ? videoPoints(s) : null, counts: s ? countPoints(s.points) : null }];

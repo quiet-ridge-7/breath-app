@@ -122,7 +122,7 @@ export function findCollar(gray, w, h, opt = COLLAR) {
   const best = results.filter(ok).sort((a, b) => score(b) - score(a))[0];
   if (best) return { found: true, ...best };
   const near = results.sort((a, b) => score(b) - score(a))[0];
-  return { ...none, cover: near.cover, mean: near.mean, contrast: near.contrast, consistent: near.consistent };
+  return { ...none, cover: near.cover, mean: near.mean, contrast: near.contrast, consistent: near.consistent, nearYs: near.ys };   // nearYs: 条件に合わないが、いちばん有力な候補
 }
 
 // 線の上の帯と下の帯の、肌の割合。consistent: 上下の差がはっきりしている列の割合
@@ -141,33 +141,44 @@ export function skinAround(skin, w, h, ys, opt = SKIN) {
 }
 
 // 肌の色も使って、襟の線を探す。skin: skinMap の結果(見本が無い時は null)
-//   mode: "skin" = 上が肌・下が違う線 / "similar" = 下も肌の色なので、明るさだけで判定 / "noref" = 見本が無いので、明るさだけ
+//   条件に合う線が無くても、いちばん有力な候補を返す(sure = false。why に、足りない条件)
+//   mode: "skin" = 上が肌・下が違う線 / "similar" = 下も肌の色なので、明るさだけで判定 / "noref" = 見本が無いので、明るさだけ / "guess" = 参考
 export function findCollarWithSkin(gray, skin, w, h, opt = COLLAR, sk = SKIN) {
-  const none = { found: false, ys: null, mode: null, above: 0, below: 0 };
+  const none = { found: false, sure: false, ys: null, mode: null, above: null, below: null, why: [] };
   if (w < 20 || h < 2 * opt.gap + 8) return none;
-  const light = (mode) => {
-    const res = findCollar(gray, w, h, opt);
-    if (!res.found) return none;
-    const a = skin ? skinAround(skin, w, h, res.ys, sk) : { above: 0, below: 0 };
-    return { found: true, ys: res.ys, mode, above: a.above, below: a.below };
+  const result = (ys, mode, why = []) => {
+    const a = skin ? skinAround(skin, w, h, ys, sk) : { above: null, below: null };
+    return { found: true, sure: mode !== "guess", ys, mode, above: a.above, below: a.below, why };
   };
-  if (!skin) return light("noref");
+  if (!skin) {
+    const res = findCollar(gray, w, h, opt);
+    return res.found ? result(res.ys, "noref") : result(res.nearYs, "guess", ["肌の色の見本が取れない", "明るさの境目が弱い"]);
+  }
   const g = opt.gap;
   const edge = (x, y) => sk.edgeGain * Math.max(0, skin[(y - g) * w + x] - skin[(y + g) * w + x]) + sk.lightGain * Math.min(opt.maxEdge, Math.abs(gray[(y - g) * w + x] - gray[(y + g) * w + x]));
   const ys = dpPath(w, g, h - 1 - g, edge, opt), a = skinAround(skin, w, h, ys, sk);
-  if (a.above >= sk.minAbove && a.below <= sk.maxBelow && a.consistent >= sk.minConsistent) return { found: true, ys, mode: "skin", above: a.above, below: a.below };
+  if (a.above >= sk.minAbove && a.below <= sk.maxBelow && a.consistent >= sk.minConsistent) return result(ys, "skin");
   let low = 0, n = 0;
   for (let i = Math.floor(h * sk.lowerFrom) * w; i < w * h; i++, n++) low += skin[i];
-  return n && low / n >= sk.lowerSkin ? light("similar") : none;
+  if (n && low / n >= sk.lowerSkin) {
+    const res = findCollar(gray, w, h, opt);
+    return res.found ? result(res.ys, "similar") : result(res.nearYs, "guess", ["下も肌の色", "明るさの境目が弱い"]);
+  }
+  const pct = (v) => Math.round(v * 100) + "%", why = [];
+  if (a.above < sk.minAbove) why.push("線の上の肌が少ない(" + pct(sk.minAbove) + "以上が必要)");
+  if (a.below > sk.maxBelow) why.push("下にも肌の色がある(" + pct(sk.maxBelow) + "以下が必要)");
+  if (a.consistent < sk.minConsistent) why.push("上下の差が、左右でそろわない(" + pct(a.consistent) + "。" + pct(sk.minConsistent) + "以上が必要)");
+  return result(ys, "guess", why);
 }
 
 // 襟の線の状態を、画面に出す文にする
 export function collarText(c) {
-  if (!c) return "襟の線: 見つかりません";
-  const ratio = "線の上の肌 " + Math.round(c.above * 100) + "% / 下の肌 " + Math.round(c.below * 100) + "%";
-  if (c.mode === "skin") return "襟の線: 表示中(" + ratio + ")";
-  if (c.mode === "similar") return "襟の線: 表示中。下も肌の色なので、明るさだけで判定(服が肌に近い色か、肌が広く出ています。" + ratio + ")";
-  return "襟の線: 表示中。肌の色の見本が取れないので、明るさだけで判定";
+  if (!c) return "襟の線: 探せません(顔が見つからないか、範囲が画面の外です)";
+  const ratio = c.above === null ? "" : "線の上の肌 " + Math.round(c.above * 100) + "% / 下の肌 " + Math.round(c.below * 100) + "%";
+  if (c.mode === "skin") return "襟の線: 実線(" + ratio + ")";
+  if (c.mode === "similar") return "襟の線: 実線。下も肌の色なので、明るさだけで判定(服が肌に近い色か、肌が広く出ています。" + ratio + ")";
+  if (c.mode === "noref") return "襟の線: 実線。肌の色の見本が取れないので、明るさだけで判定";
+  return "襟の線: 参考(点線。条件に合っていません)" + (ratio ? "\n" + ratio : "") + "\n理由: " + c.why.join("、");
 }
 
 // 前の線と、なめらかにつなぐ(大きく変わった時は、そのまま移る)

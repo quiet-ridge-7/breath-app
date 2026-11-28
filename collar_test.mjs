@@ -88,13 +88,15 @@ const run = (color, r = ref) => { const d = rgbScene(color); return findCollarWi
   const dark = run((x, y) => (y < vee(x) ? dim(SKINC, 0.5) : BLUE));
   check("S6 首が影で暗くても、見つける", dark.mode === "skin" && err(dark, vee) <= 3, JSON.stringify([dark.mode, err(dark, vee)]));
   const bg = run((x, y) => (y < vee(x) ? GRAY : BLUE));
-  check("S7 上が肌の色でない境目は、線にしない", !bg.found, JSON.stringify(bg.mode));
+  check("S7 上が肌の色でない境目は、参考(点線)にして、理由を言う", bg.found && !bg.sure && bg.mode === "guess" && bg.why.some((t) => /上の肌が少ない/.test(t)), JSON.stringify([bg.mode, bg.why]));
   const beige = run((x, y) => (y < vee(x) ? SKINC : BEIGE));
   check("S8 肌に近い色の服: 明るさの線に切り替え、「similar」とする", beige.mode === "similar" && err(beige, vee) <= 3 && beige.below > 0.7, JSON.stringify([beige.mode, err(beige, vee), beige.below]));
-  check("S9 肌だけ(境目なし)では、線を出さない", !run(() => SKINC).found);
+  const all = run(() => SKINC), flatNr = run(() => GRAY, null);
+  check("S9 境目が無くても、参考の線は出す(肌だけ、見本なし)", all.found && !all.sure && all.ys.length === W && all.why.length > 0 && flatNr.found && !flatNr.sure && flatNr.above === null, JSON.stringify([all.why, flatNr.why]));
+  check("S9b 条件に合う線は sure = true", a.sure && same.sure && dark.sure);
   const nr = run((x, y) => (y < vee(x) ? GRAY : BLUE), null);
   check("S10 肌の見本が無い時は、明るさだけで探して「noref」とする", nr.mode === "noref" && err(nr, vee) <= 3, nr.mode);
-  check("S11 画面の文", /見つかりません/.test(collarText(null)) && /線の上の肌 90% \/ 下の肌 5%/.test(collarText({ mode: "skin", above: 0.9, below: 0.05 })) && /下も肌の色/.test(collarText({ mode: "similar", above: 0.9, below: 0.9 })) && /見本が取れない/.test(collarText({ mode: "noref", above: 0, below: 0 })));
+  check("S11 画面の文", /探せません/.test(collarText(null)) && /線の上の肌 90% \/ 下の肌 5%/.test(collarText({ mode: "skin", above: 0.9, below: 0.05 })) && /下も肌の色/.test(collarText({ mode: "similar", above: 0.9, below: 0.9 })) && /見本が取れない/.test(collarText({ mode: "noref", above: null, below: null })) && /参考\(点線/.test(collarText({ mode: "guess", above: 0.2, below: 0.1, why: ["理由A", "理由B"] })) && /理由A、理由B/.test(collarText({ mode: "guess", above: null, below: null, why: ["理由A", "理由B"] })));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

@@ -195,7 +195,7 @@ try {
   const off = Math.max(...col.slice(4, -4).map((p) => Math.abs(p.y - (270 - Math.abs(p.x - 320) * 0.3))));
   check("E1 本物の画面の流れで、V字の襟の線が出る(ずれ 4画素以内。幅は顔の幅)", off <= 4 && col[0].x >= 259 && col[0].x < 263 && col[col.length - 1].x > 377 && col[col.length - 1].x <= 381, off.toFixed(1) + " " + col[0].x + " " + col[col.length - 1].x);
   const blue = await ev(`(() => { const d = document.getElementById("overlay").getContext("2d"), c = window.__breath2().collar; return c.filter((p, i) => i % 8 === 4).filter((p) => { const q = d.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data; return q[3] > 100 && q[2] > 150; }).length / c.filter((p, i) => i % 8 === 4).length; })()`);
-  check("E2 線が画面に描かれ、「襟の線: 表示中」と出る", blue > 0.7 && /襟の線: 表示中\(線の上の肌 (9\d|100)% \/ 下の肌 \d%\)/.test(await text("#counts")) && (await st()).collarInfo.mode === "skin", blue + " " + (await text("#counts")));
+  check("E2 線が画面に描かれ、「襟の線: 実線」と出る", blue > 0.7 && /襟の線: 実線\(線の上の肌 (9\d|100)% \/ 下の肌 \d%\)/.test(await text("#counts")) && (await st()).collarInfo.mode === "skin" && (await st()).collarInfo.sure, blue + " " + (await text("#counts")));
   await toggle(true); await sleep(500);
   check("E3 「首のあたり全体」の画面では、襟の線は出さない", (await st()).collar === null);
   await toggle(false);
@@ -208,13 +208,19 @@ try {
   await setFace({ cx: 320, top: 50, h: 160, w: 120 });
   await waitFor(`window.__breath2().regions.neck`, "枠");
   await sleep(1500);
-  check("E5 境目の無い映像では、線を出さず、「見つかりません」", (await st()).collar === null && /襟の線: 見つかりません/.test(await text("#counts")), await text("#counts"));
+  check("E5 境目の無い映像でも、参考の線(点線)を出して、理由を表示する", (await st()).collar?.length > 100 && (await st()).collarInfo.sure === false && /参考\(点線[\s\S]*理由: /.test(await text("#counts")), await text("#counts"));
 
   const open = async (kind) => { await load("?gum=" + kind + "&fake=1"); await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備 " + kind); await setFace({ cx: 320, top: 50, h: 160, w: 120 }); await waitFor(`window.__breath2().regions.neck`, "枠 " + kind); await sleep(1500); };
   await open("beige");
   check("E6 肌に近い色の服では、明るさで線を出し、そのことを表示する", (await st()).collarInfo?.mode === "similar" && /下も肌の色/.test(await text("#counts")), await text("#counts"));
   await open("gray");
-  check("E7 上が肌の色でない境目は、線にしない", (await st()).collar === null && /襟の線: 見つかりません/.test(await text("#counts")), await text("#counts"));
+  check("E7 上が肌の色でない境目は、点線の参考にする", (await st()).collarInfo?.sure === false && /参考\(点線/.test(await text("#counts")) && /上の肌が少ない/.test(await text("#counts")), await text("#counts"));
+  // 点線は、実線より、描かれる画素が少ない
+  const painted = () => ev(`(() => { const d = document.getElementById("overlay").getContext("2d"), c = window.__breath2().collar; let n = 0; for (const p of c) { const q = d.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data; if (q[3] > 100 && q[2] > 150) n++; } return n / c.length; })()`);
+  const dashed = await painted();
+  await open("collar");
+  const solid = await painted();
+  check("E8 条件に合う時は実線、合わない時は点線で描く", solid > 0.85 && dashed < 0.8 && dashed > 0.2, JSON.stringify([solid, dashed]));
 
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
