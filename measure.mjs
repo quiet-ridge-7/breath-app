@@ -56,15 +56,16 @@ export function waveText(count, result = null) {
   return detail;
 }
 
-// ピラミッドの波形の欄の説明。total: 対象の画素の数(測定していなければ null)、result: ピラミッドの結果(まだなら null)
-export function pyramidText(total, result = null) {
+// ピラミッドと位相の波形の欄の説明。total: 対象の数(測定していなければ null)、result: 結果(まだなら null)
+// unit: 対象の単位(ピラミッドは画素、位相は区画)、min: 対象の下限
+export function pyramidText(total, result = null, unit = "画素", min = PYR.minPixels) {
   if (total === null) return "測定していません";
-  if (total < PYR.minPixels) return "波を作れません: 襟の線より上の画素が少なすぎます(" + total + " 個)";
-  if (!result) return "対象の画素 " + total + " 個。波形は、測定の終わりに計算します";
+  if (total < min) return "波を作れません: 襟の線より上の" + unit + "が少なすぎます(" + total + " 個)";
+  if (!result) return "対象の" + unit + " " + total + " 個。波形は、測定の終わりに計算します";
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
   const rate = result.ok ? "回数: " + result.bpm.toFixed(1) + " 回/分" : "回数: 測り直し(" + result.message + ")";
-  const detail = "対象の画素 " + total + " 個から、変化の大きい " + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + (q.causes ? "(顔のずれのコマ " + pct(q.causes.away) + ")" : "");
-  const note = !result.wave.length ? "波を作れません: 明るさの変化が見つからないか、時間が足りません。"
+  const detail = "対象の" + unit + " " + total + " 個から、" + (unit === "画素" ? "変化の大きい " : "模様の強い ") + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + (q.causes ? "(顔のずれのコマ " + pct(q.causes.away) + ")" : "");
+  const note = !result.wave.length ? "波を作れません: " + (unit === "画素" ? "明るさ" : "位相") + "の変化が見つからないか、時間が足りません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間で顔がずれていたため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした変化が足りません。呼吸ではないかもしれません。") : "";
   return rate + "。" + note + detail;
 }

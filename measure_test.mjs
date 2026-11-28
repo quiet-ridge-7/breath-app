@@ -48,5 +48,10 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   const t = [compareText(null, "result", "now"), compareText(last, "result", "now"), compareText(last, "result", "avg"), compareText(last, "pyr", "now"), compareText(last, "pyr", "avg")];
   check("M10 比較の表のマス: 回数、測り直し、測れません、未測定", t[0] === "—" && t[1] === "首 15.0\n上窩 測り直し" && t[2] === "首 測り直し\n上窩 12.0" && t[3] === "首 測れません\n上窩 20.0" && t[4] === "首 測れません\n上窩 測り直し", JSON.stringify(t));
 }
+{
+  const res = { ok: false, message: "波の周期が、はっきりしません", wave: [1], reference: false, pixels: { used: 40 }, quality: { used: 1, moved: 0, causes: { away: 0 } } };
+  const t = [pyramidText(2, null, "区画", 4), pyramidText(60, null, "区画", 4), pyramidText(60, res, "区画", 4)];
+  check("M11 位相の欄の文は、単位が区画", /区画が少なすぎます\(2 個\)/.test(t[0]) && /^対象の区画 60 個。/.test(t[1]) && /対象の区画 60 個から、模様の強い 40 個を使用/.test(t[2]), JSON.stringify(t));
+}
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

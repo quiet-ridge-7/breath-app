@@ -1,13 +1,14 @@
-// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / measure / breath / pyramid。
+// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / measure / breath / pyramid / phase。
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
+import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText } from "./measure.mjs";
 
-export const VERSION = "M1-6";
+export const VERSION = "M1-7";
 const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
@@ -215,7 +216,10 @@ function showSkin() {
 // ---- 呼吸の測定(M1) ----
 const canMeasure = () => !state.measure && state.lock.locked && !state.paused && !state.wide;
 
-const waveId = (key, kind) => kind + (key === "neck" ? "Neck" : "Notch");   // kind: "wave"(点の動き)か "pyr"(ピラミッド)
+const waveId = (key, kind) => kind + (key === "neck" ? "Neck" : "Notch");   // kind: "wave"(点の動き)、"pyr"(ピラミッド)、"phase"(位相)
+// 点を使わない2つの方法。終わりに1回だけ計算する
+const IMAGE_METHODS = { pyr: { make: createPyramid, text: (total, r) => pyramidText(total, r) }, phase: { make: createPhase, text: (total, r) => pyramidText(total, r, "区画", PHASE.minBlocks) } };
+const KINDS = ["wave", ...Object.keys(IMAGE_METHODS)];
 const showWaveNote = (key, text, kind = "wave") => setText(waveId(key, kind) + "Note", text);
 const REFERENCE_COLOR = "#a0a0a0";
 
@@ -235,7 +239,7 @@ function drawWave(key, result, kind = "wave") {
 }
 
 // 比べる方法。result: 測定の結果の中の名前。color: スペクトルのグラフの線の色
-const METHODS = [{ result: "result", id: "Wave", color: "#ffffff" }, { result: "pyr", id: "Pyr", color: "#3ddc84" }];
+const METHODS = [{ result: "result", id: "Wave", color: "#ffffff" }, { result: "pyr", id: "Pyr", color: "#3ddc84" }, { result: "phase", id: "Phase", color: "#ff6fb5" }];
 
 // 平均したスペクトル(毎分 3〜45 回)。方法ごとに、範囲の中のいちばん高い所を、同じ高さにそろえて重ねる
 const SPEC = { from: 3, to: 45 };
@@ -250,7 +254,7 @@ function drawSpectrum(key) {
     if (!avg?.spectrum.power.length) continue;
     const pts = avg.spectrum.freqs.map((f, k) => ({ bpm: f * 60, p: avg.spectrum.power[k] })).filter((p) => p.bpm >= SPEC.from && p.bpm <= SPEC.to);
     const top = Math.max(...pts.filter((p) => p.bpm >= BR.lo * 60 && p.bpm <= BR.hi * 60).map((p) => p.p)) || 1;
-    g.strokeStyle = method.color; g.lineWidth = 2; g.setLineDash(avg.reference ? [6, 5] : []); g.beginPath();
+    g.strokeStyle = method.color; g.lineWidth = 7 - 2.5 * METHODS.indexOf(method); g.setLineDash(avg.reference ? [6, 5] : []); g.beginPath();
     pts.forEach((p, i) => { const x = px(p.bpm), y = H - 22 - Math.min(1.05, p.p / top) * (H - 30); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
     g.stroke(); g.setLineDash([]);
   }
@@ -280,15 +284,15 @@ function startMeasure() {
     const box = toBox(shown(key), overlay.width, overlay.height), cut = inflate(box, POINTS.margin, overlay.width, overlay.height);
     const opt = { ...POINTS, ...MEASURE, minScore: state.minScore, accept: pointFilter(box, cut, line) };
     const tracker = createTracker(grab(cut), cut.w, cut.h, opt);
-    const pyr = createPyramid(cut.w, cut.h, pointFilter(box, cut, line));
-    boxes[key] = { box, cut, tracker, pyr, count: tracker.count, usable: tracker.count >= MEASURE.minPoints, samples: [] };
+    const images = Object.fromEntries(Object.entries(IMAGE_METHODS).map(([kind, method]) => [kind, method.make(cut.w, cut.h, pointFilter(box, cut, line))]));
+    boxes[key] = { box, cut, tracker, ...images, count: tracker.count, usable: tracker.count >= MEASURE.minPoints, samples: [] };
     state.sels[key] = { box, cut, tracker, area: { ...shown(key) }, at: performance.now(), points: tracker.positions() };
   }
   for (const key of KEYS) {
     drawWave(key, null); showWaveNote(key, waveText(boxes[key].count));
-    drawWave(key, null, "pyr"); showWaveNote(key, pyramidText(boxes[key].pyr.total), "pyr");
+    for (const [kind, method] of Object.entries(IMAGE_METHODS)) { drawWave(key, null, kind); showWaveNote(key, method.text(boxes[key][kind].total, null), kind); }
   }
-  if (!KEYS.some((k) => boxes[k].usable || boxes[k].pyr.usable)) {
+  if (!KEYS.some((k) => boxes[k].usable || Object.keys(IMAGE_METHODS).some((kind) => boxes[k][kind].usable))) {
     setText("measureNote", "襟の線より上の点が少なくて、測れません(首 " + boxes.neck.count + " 個、胸骨上窩 " + boxes.notch.count + " 個)。つまみを右へ動かすか、光を当ててください");
     state.sels = {}; return;
   }
@@ -308,7 +312,7 @@ function endMeasure() {
 function cancelMeasure(message) {
   if (!state.measure) return;
   endMeasure(); setText("measureNote", message);
-  for (const key of KEYS) for (const kind of ["wave", "pyr"]) showWaveNote(key, "測定を中止しました(波形がある時は、途中までのものです)", kind);
+  for (const key of KEYS) for (const kind of KINDS) showWaveNote(key, "測定を中止しました(波形がある時は、途中までのものです)", kind);
 }
 
 // 測定中の1コマ。枠は固定したまま。大きく動いた時や顔が見えない時は、印を付けて、計算から除く
@@ -322,7 +326,7 @@ function measureFrame(now) {
   const away = !neck || !notch || boxesShift(state.lock.fixed, { neck, notch }) > LOCK.releaseK;
   for (const key of KEYS) {
     const b = m.boxes[key], gray = grab(b.cut), r = b.tracker.update(gray);
-    if (b.pyr.usable) b.pyr.add(t, gray, away);
+    for (const kind of Object.keys(IMAGE_METHODS)) if (b[kind].usable) b[kind].add(t, gray, away);
     if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
     state.sels[key].points = b.tracker.positions();
   }
@@ -338,8 +342,8 @@ function measureFrame(now) {
 
 // 終わりの計算。1つずつ計算して、そのたびに画面を描き直す。途中で中止されたら、やめる
 async function finishMeasure(m) {
-  const steps = KEYS.flatMap((key) => ["wave", "pyr"].map((kind) => [key, kind])), done = {};
-  for (const key of KEYS) done[key] = { count: m.boxes[key].count, result: null, pyr: null };
+  const steps = KEYS.flatMap((key) => KINDS.map((kind) => [key, kind])), done = {};
+  for (const key of KEYS) done[key] = { count: m.boxes[key].count, result: null, pyr: null, phase: null };
   for (let i = 0; i < steps.length; i++) {
     setText("measureNote", "計算しています(" + (i + 1) + " / " + steps.length + ")。少し画面が止まることがあります");
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -349,8 +353,8 @@ async function finishMeasure(m) {
       const r = (done[key].result = b.usable ? analyze(b.samples, { ...BR, average: true }) : null);
       drawWave(key, r); showWaveNote(key, waveText(b.count, r));
     } else {
-      const r = (done[key].pyr = b.pyr.usable ? b.pyr.result() : null);
-      drawWave(key, r, "pyr"); showWaveNote(key, pyramidText(b.pyr.total, r), "pyr");
+      const r = (done[key][kind] = b[kind].usable ? b[kind].result() : null);
+      drawWave(key, r, kind); showWaveNote(key, IMAGE_METHODS[kind].text(b[kind].total, r), kind);
     }
   }
   state.last = done; endMeasure();
@@ -412,7 +416,7 @@ window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure,
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
-  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
+  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
@@ -425,7 +429,10 @@ $("cancel").addEventListener("click", () => { cancelMeasure("中止しました"
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelMeasure("画面が隠れたので、中止しました"); });
 setInterval(() => { if (state.measure && performance.now() - state.measure.lastFrame > 3000) cancelMeasure("映像が止まったので、中止しました"); }, 500);
 $("measure").textContent = "測定開始(" + REC_SEC + "秒)";
-for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(null)); drawWave(key, null, "pyr"); showWaveNote(key, pyramidText(null), "pyr"); drawSpectrum(key); }
+for (const key of KEYS) {
+  for (const kind of KINDS) { drawWave(key, null, kind); showWaveNote(key, kind === "wave" ? waveText(null) : IMAGE_METHODS[kind].text(null, null), kind); }
+  drawSpectrum(key);
+}
 showCompare();
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));
 $("wide").checked = false;

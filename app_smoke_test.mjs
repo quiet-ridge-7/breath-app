@@ -86,7 +86,7 @@ try {
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
   const st = () => ev("window.__breath2()");
-  const load = async (query = "") => { await send("Page.navigate", { url: BASE + query }); await sleep(200); await waitFor(`document.readyState === "complete" && !!window.__breath2`, "読み込み"); };
+  const load = async (query = "") => { await send("Page.navigate", { url: BASE + query }); await sleep(200); await waitFor(`document.readyState === "complete" && !!window.__breath2`, "読み込み").catch((e) => { throw new Error(e.message + (pageErrors.length ? " | 画面のエラー: " + pageErrors.join(" | ") : "")); }); };
 
   // ---- A. 本物の顔の部品 ----
   await load();
@@ -280,10 +280,13 @@ try {
   const pyrWaves = await ev(`["pyrNeck","pyrNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M16 ピラミッドの2つの波形も描かれる", pyrWaves.every((n) => n > 500), JSON.stringify(pyrWaves));
   const table = {};
-  for (const id of ["cNowWave", "cNowPyr", "cAvgWave", "cAvgPyr"]) table[id] = await text("#" + id);
-  check("M18 比較の表の4マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\n?上窩 1[456]\.\d$/.test(t)), JSON.stringify(table));
+  for (const id of ["cNowWave", "cNowPyr", "cNowPhase", "cAvgWave", "cAvgPyr", "cAvgPhase"]) table[id] = await text("#" + id);
+  check("M18 比較の表の6マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\n?上窩 1[456]\.\d$/.test(t)), JSON.stringify(table));
   const specs = await ev(`["specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, green = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 220 && d[i + 1] > 220 && d[i + 2] > 220) white++; if (d[i + 1] > 180 && d[i] < 120 && d[i + 2] < 180) green++; } return [white, green]; })`);
   check("M19 スペクトルのグラフに、点とピラミッドの線が描かれる", specs.every(([w, g]) => w > 100 && g > 100), JSON.stringify(specs));
+  const phase = [await text("#phaseNeckNote"), await text("#phaseNotchNote")];
+  const phaseWaves = await ev(`["phaseNeck","phaseNotch","specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 160 && d[i + 2] > 120 || (id.startsWith("phase") && Math.abs(d[i] - d[i + 2]) > 100)) n++; return n; })`);
+  check("M21 位相の波形と欄の文、グラフの桃色の線が出る", phase.every((t) => /^回数: 1[456]\.\d 回\/分。対象の区画/.test(t)) && phaseWaves[0] > 500 && phaseWaves[1] > 500 && phaseWaves[2] > 100 && phaseWaves[3] > 100, JSON.stringify([phase, phaseWaves]));
   check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
   await click("measure"); await sleep(4000);
@@ -308,7 +311,7 @@ try {
 
   await load("?gum=deny&fake=1");
   check("M17 ピラミッドの欄も、測定の前は「測定していません」", (await text("#pyrNeckNote")) === "測定していません" && (await text("#pyrNotchNote")) === "測定していません");
-  check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgPyr")) === "—");
+  check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgPhase")) === "—" && (await text("#phaseNeckNote")) === "測定していません");
   check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
   check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));

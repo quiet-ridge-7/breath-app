@@ -27,12 +27,18 @@
       <h2 class="wave neck">首の波形(ピラミッド)</h2>
       <p id="pyrNeckNote" class="note"></p>
       <canvas id="pyrNeck" width="900" height="130"></canvas>
+      <h2 class="wave neck">首の波形(位相)</h2>
+      <p id="phaseNeckNote" class="note"></p>
+      <canvas id="phaseNeck" width="900" height="130"></canvas>
       <h2 class="wave notch">胸骨上窩の波形(点の動き)</h2>
       <p id="waveNotchNote" class="note"></p>
       <canvas id="waveNotch" width="900" height="130"></canvas>
       <h2 class="wave notch">胸骨上窩の波形(ピラミッド)</h2>
       <p id="pyrNotchNote" class="note"></p>
       <canvas id="pyrNotch" width="900" height="130"></canvas>
+      <h2 class="wave notch">胸骨上窩の波形(位相)</h2>
+      <p id="phaseNotchNote" class="note"></p>
+      <canvas id="phaseNotch" width="900" height="130"></canvas>
     </section>
     <section class="right">
       <p id="guide" aria-live="polite">カメラを準備しています</p>
@@ -46,13 +52,13 @@
       <div id="compare" class="panel">
         <p class="head">方法の比較(回/分。測定の後に出ます)</p>
         <table>
-          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th></tr></thead>
+          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th></tr></thead>
           <tbody>
-            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td></tr>
-            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td></tr>
+            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td><td id="cNowPhase"></td></tr>
+            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td><td id="cAvgPhase"></td></tr>
           </tbody>
         </table>
-        <p class="note">下のグラフは平均したスペクトルです。山の位置が回数です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド。</p>
+        <p class="note">下のグラフは平均したスペクトルです。山の位置が回数です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。</p>
         <p class="spec neck">首</p>
         <canvas id="specNeck" width="600" height="150"></canvas>
         <p class="spec notch">胸骨上窩</p>
