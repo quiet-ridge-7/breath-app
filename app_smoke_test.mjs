@@ -104,7 +104,7 @@ try {
   const b = (await st()).regions;
   const mid = (a) => ({ x: a.x + a.w / 2, y: a.y + a.h / 2 });
   check("B1 首の枠が、あごのすぐ下に出る(幅 68.4、高さ 27.2、中心はあごから 11.2)", Math.abs(b.neck.area.w - 68.4) < 1 && Math.abs(b.neck.area.h - 27.2) < 1 && Math.abs(mid(b.neck.area).x - 320) < 1 && Math.abs(mid(b.neck.area).y - 221.2) < 1, JSON.stringify(b.neck.area));
-  check("B2 胸骨上窩の枠が、その下に出る(幅 30、高さ 28.8、中心はあごから 30.4)", Math.abs(b.notch.area.w - 30) < 1 && Math.abs(b.notch.area.h - 28.8) < 1 && Math.abs(mid(b.notch.area).y - 240.4) < 1, JSON.stringify(b.notch.area));
+  check("B2 胸骨上窩の枠が、その下に出る(幅 30、高さ 28.8、中心はあごから 37.6)", Math.abs(b.notch.area.w - 30) < 1 && Math.abs(b.notch.area.h - 28.8) < 1 && Math.abs(mid(b.notch.area).y - 247.6) < 1, JSON.stringify(b.notch.area));
   const inside = (r) => r.points.every((p) => p.x >= r.box.x - 1 && p.x <= r.box.x + r.box.w + 1 && p.y >= r.box.y - 1 && p.y <= r.box.y + r.box.h + 1);
   check("B3 特徴点は、それぞれの枠の中に出る", inside(b.neck) && inside(b.notch), JSON.stringify([b.neck.points.length, b.notch.points.length]));
   const spread = (r) => { const xs = r.points.map((p) => p.x), ys = r.points.map((p) => p.y); return [(Math.max(...xs) - Math.min(...xs)) / r.box.w, (Math.max(...ys) - Math.min(...ys)) / r.box.h]; };
@@ -224,8 +224,8 @@ try {
 
   // ---- 枠の肌の割合 ----
   await open("collar");
-  await setFace({ cx: 320, top: 80, h: 160, w: 120 });
-  await waitFor(`window.__breath2().locked && Math.abs(window.__breath2().regions.neck.area.y - 237.6) < 3`, "枠の移動", 8000);
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`window.__breath2().locked && Math.abs(window.__breath2().regions.neck.area.y - 230.6) < 3`, "枠の移動", 8000);
   await sleep(800);
   const sh = await st(), ct = await text("#counts");
   check("P1 襟の線の上下で、肌の割合が出る(首はほぼ全部が線より上、胸骨上窩は一部だけ)", sh.collarInfo.sure && sh.regions.neck.skin >= 0.85 && sh.regions.notch.skin > 0.2 && sh.regions.notch.skin < 0.6, JSON.stringify([sh.regions.neck.skin, sh.regions.notch.skin]));

@@ -66,7 +66,7 @@ for (const h of [160, 250, 330]) {
   for (const [i, x, y] of [[10, 190, 86], [152, 185, 285], [234, 110, 171], [454, 269, 173]]) lm[i] = { x: x / W, y: y / H };
   const b = twoBoxes(lm, W, H);
   const close = (a, x0, y0, x1, y1) => near(a.x, x0, 8) && near(a.y, y0, 6) && near(a.x + a.w, x1, 8) && near(a.y + a.h, y1, 6);
-  check("G20 描かれた首の枠と胸骨上窩の枠に、近い位置と大きさになる", close(b.neck, 144, 281, 235, 315) && close(b.notch, 171, 304, 210, 340), JSON.stringify(b));
+  check("G20 描かれた首の枠と胸骨上窩の枠に、近い位置と大きさになる", close(b.neck, 144, 281, 235, 315) && close(b.notch, 171, 304 + 9, 210, 340 + 9), JSON.stringify(b));   // 胸骨上窩は、描かれた位置より、枠の高さの 1/4(約9画素)下
 }
 {
   const at = (dx = 0, dy = 0, scale = 1) => twoBoxes(makeFace({ frame: F, cx: 640 + dx, top: 60 + dy, h: 220 * scale }), F.w, F.h);
