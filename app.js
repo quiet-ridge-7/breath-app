@@ -6,7 +6,7 @@ import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarT
 import { analyze } from "./breath.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText } from "./measure.mjs";
 
-export const VERSION = "M1-2";
+export const VERSION = "M1-3";
 const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
@@ -286,7 +286,7 @@ function measureFrame(now) {
   const away = !neck || !notch || boxesShift(state.lock.fixed, { neck, notch }) > LOCK.releaseK;
   for (const key of KEYS) {
     const b = m.boxes[key], r = b.tracker.update(grab(b.cut));
-    if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away });
+    if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
     state.sels[key].points = b.tracker.positions();
   }
   if (t >= REC_SEC) {

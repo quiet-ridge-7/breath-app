@@ -288,6 +288,15 @@ try {
   const notes2 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M12 動いた時も、波形の欄に状況が出る", notes2.every((t) => /大きく動いた時間 \d+%/.test(t)), JSON.stringify(notes2));
 
+  check("M12b 内訳が出る(顔のずれは 0% より大きい)", notes2.every((t) => /内訳\(コマの割合\): 顔のずれ [1-9]\d*% \/ 点の飛び \d+% \/ 半分以上見失い \d+%/.test(t)), JSON.stringify(notes2));
+  await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備(3)", 10000);
+  await click("measure"); await sleep(300);
+  await setFace({ cx: 380, top: 73, h: 160, w: 120 });
+  await waitFor(`!window.__breath2().measuring`, "測定の終わり(3)", 45000);
+  const notes3 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
+  check("M14 ずっと顔がずれていると、除かずに計算した参考の波と、その説明が出る", notes3.every((t) => /^参考\(灰色\): ほとんどの区間/.test(t) && /顔のずれ (9\d|100)%/.test(t)) && (await text("#brNeck")) === "測り直し", JSON.stringify(notes3));
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+
   await load("?gum=deny&fake=1");
   check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");

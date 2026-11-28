@@ -14,6 +14,7 @@ export const BR = {          // ★ しきい値は、すべて仮の値。実�
   movedMax: 0.25,            // 大きく動いた時間の割合の上限
   ampMin: 0.02,              // 動きの大きさの下限(画素。標準偏差)
   okMin: 0.8,                // 追えていたコマの割合が、これより少ない点は、使わない
+  allBad: 0.9,               // 除く区間がこれ以上の時は、除かずに計算した「参考」の波だけを作る
 };
 
 export const REASONS = {
@@ -141,18 +142,13 @@ function combine(list, bins, opt) {
   return { wave, amp: amp / filtered.length };
 }
 
-// samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved }]
-export function analyze(samples, opt = BR) {
-  const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
-  const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0, tracked: 0 };
-  const fail = (reason, wave = [], bpm = null, reference = false) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, reference, fs: opt.fs, duration });
-  if (duration < 5) return fail("short");
-  const bad = badFrames(samples);
-  q.moved = bad.reduce((s, v) => s + v, 0) / samples.length;
-  const bins = Math.floor(duration * opt.fs) + 1, N = samples[0].x.length, chans = [];
+// 点ごとの横と縦の動きを「候補」にして、周期のはっきりした順に並べる
+function candidates(samples, bad, bins, opt) {
+  const N = samples[0].x.length, chans = [];
+  let tracked = 0;
   for (let i = 0; i < N; i++) {
     if (samples.reduce((s, f) => s + f.ok[i], 0) / samples.length < opt.okMin) continue;
-    q.tracked++;
+    tracked++;
     for (const key of ["x", "y"]) {
       const d = detrend(channel(samples, bad, key, i, bins, opt.fs));
       if (std(d) < 1e-4) continue;   // まったく動かない
@@ -161,8 +157,31 @@ export function analyze(samples, opt = BR) {
     }
   }
   chans.sort((a, b) => b.q - a.q);
+  return { chans, tracked };
+}
+
+// samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved, (away, jumped, mostlyLost) }]
+export function analyze(samples, opt = BR) {
+  const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
+  const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0, tracked: 0, causes: null, unfiltered: false };
+  const fail = (reason, wave = [], bpm = null, reference = false) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, reference, fs: opt.fs, duration });
+  if (duration < 5) return fail("short");
+  const bad = badFrames(samples);
+  q.moved = bad.reduce((s, v) => s + v, 0) / samples.length;
+  const share = (key) => samples.reduce((s, f) => s + (f[key] ? 1 : 0), 0) / samples.length;
+  q.causes = { away: share("away"), jumped: share("jumped"), lost: share("mostlyLost") };   // 前後1秒を広げる前の、コマの割合
+  const bins = Math.floor(duration * opt.fs) + 1;
+  const { chans, tracked } = candidates(samples, bad, bins, opt);
+  q.tracked = tracked;
   const sel = chans.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax);
   q.used = sel.length;
+  if (q.moved >= opt.allBad) {
+    // ほとんどの区間が除かれる時は、除かずに計算した「参考」の波を作る(回数は出さない)
+    const raw = candidates(samples, new Uint8Array(samples.length), bins, opt).chans;
+    const good = raw.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax), pool = good.length >= opt.minSel ? good : raw.slice(0, opt.minSel);
+    q.unfiltered = pool.length > 0;
+    return fail(duration < opt.minSec ? "short" : "moved", pool.length ? combine(pool, bins, opt).wave : [], null, pool.length > 0);
+  }
   if (sel.length < opt.minSel) {
     // 足りない時も、良い順に使って「参考」の波を作る(回数は出さない)
     const pool = chans.slice(0, opt.minSel);

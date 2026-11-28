@@ -138,6 +138,19 @@ for (const bpm of [8, 15, 22, 30]) {
   const good = analyze(make({ seed: 9, bpm: 18 }));
   check("B20 条件に合う波は、参考ではない", good.ok && !good.reference, info(good));
 }
+{
+  const s = make({ seed: 9, bpm: 18 });
+  for (const f of s) { f.moved = true; f.away = true; }
+  const a = analyze(s);
+  check("B21 全部の区間が除かれる時は、除かずに計算した参考の波を作る(回数は出さない)。内訳も出る", !a.ok && a.bpm === null && a.reason === "moved" && a.reference && a.quality.unfiltered && a.wave.length > 500 && a.wave.some((v) => Math.abs(v) > 0.1) && a.quality.moved === 1 && a.quality.causes.away === 1 && a.quality.causes.jumped === 0, info(a));
+}
+{
+  const s = make({ seed: 9, bpm: 18 });
+  let next = 0.5;
+  for (const f of s) if (f.t >= next) { f.moved = true; f.jumped = true; next += 1.5; }
+  const a = analyze(s);
+  check("B22 1.5秒に1コマの飛びでも、前後1秒を除くので、全部が除かれる(内訳は小さい割合)", a.quality.moved > 0.99 && a.quality.causes.jumped < 0.05 && a.quality.causes.jumped > 0 && a.quality.causes.away === 0 && a.reference, JSON.stringify(a.quality.causes) + " 除く " + a.quality.moved.toFixed(2));
+}
 check("B14 タップ: 5秒ごと7回 → 12 回/分", tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
 check("B15 タップが2回以下、または短すぎる時は、出さない", tapRate([1, 6]) === null && tapRate([1, 2, 3]) === null);
 {

@@ -42,14 +42,16 @@ export function waveText(count, result = null) {
   if (count < MEASURE.minPoints) return "波を作れません: 点が少なすぎます(" + MEASURE.minPoints + " 個以上が必要)。" + head;
   if (!result) return head + "。波形は、開始の " + MEASURE.liveAfter + " 秒後から出ます";
   const q = result.quality;
-  const detail = head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + Math.round(q.moved * 100) + "%";
+  const pct = (v) => Math.round(v * 100) + "%";
+  const causes = q.causes ? "。内訳(コマの割合): 顔のずれ " + pct(q.causes.away) + " / 点の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) : "";
+  const detail = head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
   if (!result.wave.length) {
     const why = result.duration < 5 ? "測定が短すぎます"
       : q.tracked === 0 ? "8割以上追えた点がありません"
       : q.moved > BR.movedMax ? "大きく動いた時間が多すぎます" : "点の動きが見つかりません";
     return "波を作れません: " + why + "。" + detail;
   }
-  if (result.reference) return "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。" + detail;
+  if (result.reference) return (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") + detail;
   return detail;
 }
 
