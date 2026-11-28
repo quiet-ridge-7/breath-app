@@ -1,5 +1,6 @@
 // measure.mjs — 呼吸の測定(M1)の、画面を使わない部分。回数の計算は breath.mjs。
 import { BR } from "./breath.mjs";
+import { PYR } from "./pyramid.mjs";
 export const MEASURE = {      // ★ すべて仮の値
   seconds: 60,
   minPoints: 5,               // 枠の中の点がこれより少ないと、その枠は測らない
@@ -53,6 +54,19 @@ export function waveText(count, result = null) {
   }
   if (result.reference) return (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") + detail;
   return detail;
+}
+
+// ピラミッドの波形の欄の説明。total: 対象の画素の数(測定していなければ null)、result: ピラミッドの結果(まだなら null)
+export function pyramidText(total, result = null) {
+  if (total === null) return "測定していません";
+  if (total < PYR.minPixels) return "波を作れません: 襟の線より上の画素が少なすぎます(" + total + " 個)";
+  if (!result) return "対象の画素 " + total + " 個。波形は、開始の " + MEASURE.liveAfter + " 秒後から順に出ます";
+  const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
+  const rate = result.ok ? "回数: " + result.bpm.toFixed(1) + " 回/分" : "回数: 測り直し(" + result.message + ")";
+  const detail = "対象の画素 " + total + " 個から、変化の大きい " + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + (q.causes ? "(顔のずれのコマ " + pct(q.causes.away) + ")" : "");
+  const note = !result.wave.length ? "波を作れません: 明るさの変化が見つからないか、時間が足りません。"
+    : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間で顔がずれていたため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした変化が足りません。呼吸ではないかもしれません。") : "";
+  return rate + "。" + note + detail;
 }
 
 // 1つの枠の結果を、画面の文にする。entry: { count, result }

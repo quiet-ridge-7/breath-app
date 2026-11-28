@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -36,6 +36,12 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   const base = { wave: [1], reference: true, duration: 60, quality: { tracked: 5, used: 0, moved: 1, unfiltered: true, causes: { away: 0.97, jumped: 0.12, lost: 0 } } };
   const t = waveText(30, base);
   check("M8 内訳と、除かずに計算した参考の波の文", /^参考\(灰色\): ほとんどの区間/.test(t) && /内訳\(コマの割合\): 顔のずれ 97% \/ 点の飛び 12% \/ 半分以上見失い 0%/.test(t), t);
+}
+{
+  const res = (o = {}) => ({ ok: true, bpm: 15.04, message: "", wave: [1], reference: false, pixels: { used: 150 }, quality: { used: 9, moved: 0.1, unfiltered: false, causes: { away: 0.05 } }, ...o });
+  const idle = pyramidText(null), few = pyramidText(3), wait = pyramidText(900), good = pyramidText(900, res());
+  const ref = pyramidText(900, res({ ok: false, message: "大きく動いた時間が多すぎます", reference: true, quality: { used: 0, moved: 1, unfiltered: true, causes: { away: 1 } } }));
+  check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^回数: 15\.0 回\/分。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%\(顔のずれのコマ 5%\)/.test(good) && /^回数: 測り直し\(大きく動いた時間が多すぎます\)。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

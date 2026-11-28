@@ -142,14 +142,14 @@ function combine(list, bins, opt) {
   return { wave, amp: amp / filtered.length };
 }
 
-// 点ごとの横と縦の動きを「候補」にして、周期のはっきりした順に並べる
+// 点ごとの横と縦の動き(opt.keys を指定した時は、その値)を「候補」にして、周期のはっきりした順に並べる
 function candidates(samples, bad, bins, opt) {
-  const N = samples[0].x.length, chans = [];
+  const keys = opt.keys || ["x", "y"], N = samples[0][keys[0]].length, chans = [];
   let tracked = 0;
   for (let i = 0; i < N; i++) {
     if (samples.reduce((s, f) => s + f.ok[i], 0) / samples.length < opt.okMin) continue;
     tracked++;
-    for (const key of ["x", "y"]) {
+    for (const key of keys) {
       const d = detrend(channel(samples, bad, key, i, bins, opt.fs));
       if (std(d) < 1e-4) continue;   // まったく動かない
       const sp = spectrum(d, opt.fs), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);

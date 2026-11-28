@@ -1,12 +1,13 @@
-// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / measure / breath。
+// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / measure / breath / pyramid。
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { analyze } from "./breath.mjs";
-import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText } from "./measure.mjs";
+import { createPyramid } from "./pyramid.mjs";
+import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText } from "./measure.mjs";
 
-export const VERSION = "M1-3";
+export const VERSION = "M1-4";
 const REC_SEC = Math.min(120, Math.max(10, Number(new URLSearchParams(location.search).get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
@@ -213,13 +214,14 @@ function showSkin() {
 // ---- 呼吸の測定(M1) ----
 const canMeasure = () => !state.measure && state.lock.locked && !state.paused && !state.wide;
 
-const showWaveNote = (key, text) => setText(key === "neck" ? "waveNeckNote" : "waveNotchNote", text);
+const waveId = (key, kind) => kind + (key === "neck" ? "Neck" : "Notch");   // kind: "wave"(点の動き)か "pyr"(ピラミッド)
+const showWaveNote = (key, text, kind = "wave") => setText(waveId(key, kind) + "Note", text);
 const REFERENCE_COLOR = "#a0a0a0";
 
 // result: analyze の結果(なければ、目盛りだけ)。参考の波は、灰色
-function drawWave(key, result) {
+function drawWave(key, result, kind = "wave") {
   const wave = result?.wave, fs = result?.fs || 10;
-  const c = $(key === "neck" ? "waveNeck" : "waveNotch"), g = c.getContext("2d"), W = c.width, H = c.height;
+  const c = $(waveId(key, kind)), g = c.getContext("2d"), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
   g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "13px sans-serif"; g.lineWidth = 1;
   for (let s = 0; s <= REC_SEC; s += 10) { const x = (s / REC_SEC) * (W - 1); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillText(s + "秒", Math.min(W - 30, x + 3), H - 5); }
@@ -250,11 +252,15 @@ function startMeasure() {
     const box = toBox(shown(key), overlay.width, overlay.height), cut = inflate(box, POINTS.margin, overlay.width, overlay.height);
     const opt = { ...POINTS, ...MEASURE, minScore: state.minScore, accept: pointFilter(box, cut, line) };
     const tracker = createTracker(grab(cut), cut.w, cut.h, opt);
-    boxes[key] = { box, cut, tracker, count: tracker.count, usable: tracker.count >= MEASURE.minPoints, samples: [], wave: [] };
+    const pyr = createPyramid(cut.w, cut.h, pointFilter(box, cut, line));
+    boxes[key] = { box, cut, tracker, pyr, count: tracker.count, usable: tracker.count >= MEASURE.minPoints, samples: [] };
     state.sels[key] = { box, cut, tracker, area: { ...shown(key) }, at: performance.now(), points: tracker.positions() };
   }
-  for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(boxes[key].count)); }
-  if (!KEYS.some((k) => boxes[k].usable)) {
+  for (const key of KEYS) {
+    drawWave(key, null); showWaveNote(key, waveText(boxes[key].count));
+    drawWave(key, null, "pyr"); showWaveNote(key, pyramidText(boxes[key].pyr.total), "pyr");
+  }
+  if (!KEYS.some((k) => boxes[k].usable || boxes[k].pyr.usable)) {
     setText("measureNote", "襟の線より上の点が少なくて、測れません(首 " + boxes.neck.count + " 個、胸骨上窩 " + boxes.notch.count + " 個)。つまみを右へ動かすか、光を当ててください");
     state.sels = {}; return;
   }
@@ -273,7 +279,7 @@ function endMeasure() {
 function cancelMeasure(message) {
   if (!state.measure) return;
   endMeasure(); setText("measureNote", message);
-  for (const key of KEYS) showWaveNote(key, "測定を中止しました(波形がある時は、途中までのものです)");
+  for (const key of KEYS) for (const kind of ["wave", "pyr"]) showWaveNote(key, "測定を中止しました(波形がある時は、途中までのものです)", kind);
 }
 
 // 測定中の1コマ。枠は固定したまま。大きく動いた時や顔が見えない時は、印を付けて、計算から除く
@@ -285,7 +291,8 @@ function measureFrame(now) {
   const { neck, notch } = state.areas;
   const away = !neck || !notch || boxesShift(state.lock.fixed, { neck, notch }) > LOCK.releaseK;
   for (const key of KEYS) {
-    const b = m.boxes[key], r = b.tracker.update(grab(b.cut));
+    const b = m.boxes[key], gray = grab(b.cut), r = b.tracker.update(gray);
+    if (b.pyr.usable) b.pyr.add(t, gray, away);
     if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
     state.sels[key].points = b.tracker.positions();
   }
@@ -293,18 +300,20 @@ function measureFrame(now) {
     const done = {};
     for (const key of KEYS) {
       const b = m.boxes[key];
-      done[key] = { count: b.count, result: b.usable ? analyze(b.samples) : null };
+      done[key] = { count: b.count, result: b.usable ? analyze(b.samples) : null, pyr: b.pyr.usable ? b.pyr.result() : null };
       drawWave(key, done[key].result); showWaveNote(key, waveText(b.count, done[key].result));
+      drawWave(key, done[key].pyr, "pyr"); showWaveNote(key, pyramidText(b.pyr.total, done[key].pyr), "pyr");
     }
     state.last = done; endMeasure();
     setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
     return;
   }
-  // 途中の波形は、1秒ごとに、枠を交互に計算する(画面が重くならないように)
+  // 途中の波形は、1秒ごとに1つずつ、順に計算する(首の点 → 胸骨上窩の点 → 首のピラミッド → 胸骨上窩のピラミッド)
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
     m.shownAt = now;
-    const key = KEYS[m.turn++ % 2], b = m.boxes[key];
-    if (b.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
+    const turn = m.turn++ % 4, key = KEYS[turn % 2], b = m.boxes[key];
+    if (turn < 2 && b.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
+    if (turn >= 2 && b.pyr.usable) { const r = b.pyr.result(); drawWave(key, r, "pyr"); showWaveNote(key, pyramidText(b.pyr.total, r), "pyr"); }
   }
   m.remain = Math.ceil(REC_SEC - t); m.away = away;
 }
@@ -362,7 +371,7 @@ window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure,
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
-  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null }])),
+  last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, moved: state.last[k].result?.quality.moved ?? null, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(keys().filter((k) => shown(k)).map((k) => {
@@ -375,7 +384,7 @@ $("cancel").addEventListener("click", () => { cancelMeasure("中止しました"
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancelMeasure("画面が隠れたので、中止しました"); });
 setInterval(() => { if (state.measure && performance.now() - state.measure.lastFrame > 3000) cancelMeasure("映像が止まったので、中止しました"); }, 500);
 $("measure").textContent = "測定開始(" + REC_SEC + "秒)";
-for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(null)); }
+for (const key of KEYS) { drawWave(key, null); showWaveNote(key, waveText(null)); drawWave(key, null, "pyr"); showWaveNote(key, pyramidText(null), "pyr"); }
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));
 $("wide").checked = false;
 showThreshold();
