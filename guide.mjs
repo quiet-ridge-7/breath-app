@@ -1,25 +1,53 @@
-// guide.mjs — 「首のあたり」の範囲の計算、点の強さの分け方、案内の文。画面を使わない、純粋な計算。
+// guide.mjs — 首の枠・胸骨上窩の枠・「首のあたり」の範囲の計算、点の強さの分け方、案内の文。画面を使わない、純粋な計算。
 export const FACE = { forehead: 10, chin: 152, sideA: 234, sideB: 454 };   // MediaPipe の顔の点の番号
 export const AREA = { heightK: 1.1, widthK: 1.1, gapK: 0.02 };              // ★仮の値: 顔の高さ・幅の何倍か。gapK = あごからの、すき間
+// ★仮の値: 2つの枠。downK = あごから中心まで(顔の高さの何倍)、widthK = 顔の幅の何倍、heightK = 顔の高さの何倍
+export const BOXES = { neck: { downK: 0.30, widthK: 0.75, heightK: 0.40 }, notch: { downK: 0.75, widthK: 0.40, heightK: 0.30 } };
+export const NAMES = { neck: "首の枠", notch: "胸骨上窩の枠", wide: "首のあたり全体" };
+export const MIN_BOX_POINTS = 5;
 export const STRENGTH = { strong: 4, mid: 1.5 };                            // ★仮の値: 模様の強さの区切り
 export const SLIDER = { weakest: 0.1, strongest: 5 };                       // つまみの両端(拾う点の、強さの下限)
 export const MIN_POINTS = 10;
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-// 顔の点(0〜1 の座標)から、首のあたりの範囲(映像の画素)を求める。顔の傾きの方向へ、下に置く。
-// visible: 範囲のうち、画面の中に入っている割合
-export function neckArea(lm, vw, vh, opt = AREA) {
+// 顔の点(0〜1 の座標)から、あごの位置、顔の「下」の向き、顔の高さと幅(画素)
+function faceFrame(lm, vw, vh) {
   const need = Object.values(FACE);
   if (!lm || need.some((i) => !lm[i])) return null;
   const P = (i) => ({ x: lm[i].x * vw, y: lm[i].y * vh });
   const top = P(FACE.forehead), chin = P(FACE.chin), fh = dist(top, chin), fw = dist(P(FACE.sideA), P(FACE.sideB));
   if (!(fh > 20 && fw > 20)) return null;
-  const ux = (chin.x - top.x) / fh, uy = (chin.y - top.y) / fh;   // 顔の「下」の向き
-  const w = fw * opt.widthK, h = fh * opt.heightK, d = fh * opt.gapK + h / 2;
-  const x = chin.x + ux * d - w / 2, y = chin.y + uy * d - h / 2;
+  return { chin, ux: (chin.x - top.x) / fh, uy: (chin.y - top.y) / fh, fh, fw };
+}
+
+// あごから、顔の下の向きへ d 画素の所を中心にした、幅 w・高さ h の範囲。visible: 画面の中に入っている割合
+function areaAt(f, d, w, h, vw, vh) {
+  const x = f.chin.x + f.ux * d - w / 2, y = f.chin.y + f.uy * d - h / 2;
   const inW = Math.max(0, Math.min(vw, x + w) - Math.max(0, x)), inH = Math.max(0, Math.min(vh, y + h) - Math.max(0, y));
   return { x, y, w, h, visible: (inW * inH) / (w * h) };
+}
+
+// 首のあたりの広い範囲(S1)。顔の傾きの方向へ、下に置く
+export function neckArea(lm, vw, vh, opt = AREA) {
+  const f = faceFrame(lm, vw, vh);
+  if (!f) return null;
+  const h = f.fh * opt.heightK;
+  return areaAt(f, f.fh * opt.gapK + h / 2, f.fw * opt.widthK, h, vw, vh);
+}
+
+// 首の枠と、胸骨上窩の枠(S2)。顔が分からなければ null
+export function twoBoxes(lm, vw, vh, spec = BOXES) {
+  const f = faceFrame(lm, vw, vh);
+  if (!f) return null;
+  const make = (s) => areaAt(f, f.fh * s.downK, f.fw * s.widthK, f.fh * s.heightK, vw, vh);
+  return { neck: make(spec.neck), notch: make(spec.notch) };
+}
+
+// 四角を、まわりに pad 画素だけ広げる(画面の中で)。点を、枠のふちの近くでも選べるように
+export function inflate(box, pad, vw, vh) {
+  const x = Math.max(0, box.x - pad), y = Math.max(0, box.y - pad);
+  return { x, y, w: Math.min(vw, box.x + box.w + pad) - x, h: Math.min(vh, box.y + box.h + pad) - y };
 }
 
 // 画面の中の部分を、整数の四角にする。小さすぎる時は null
@@ -62,12 +90,18 @@ export function sliderFromMinScore(score) {
   return Math.round(((Math.log10(score) - a) / (b - a)) * 100);
 }
 
-// 案内の文(いちばん大事なものを1つ)
-export function guideText({ modelReady, hasFace, area, counts, paused }) {
+// 案内の文(いちばん大事なものを1つ)。regions: [{ key, area, box, counts }]
+export function guideText({ modelReady, hasFace, regions, paused }) {
   if (paused) return "止めています。「再開」で、続けます";
   if (!modelReady) return "顔の部品を準備しています";
   if (!hasFace) return "顔が見つかりません。顔から鎖骨まで映るように、はなれて、正面を向いてください";
-  if (!area || area.visible < 0.7) return "首の下が画面の外です。少し下を映すか、はなれてください";
-  if (!counts || counts.total < MIN_POINTS) return "点が少ないです。横から光を当てるか、つまみを右へ動かしてください";
-  return "首のあたりに、点が " + counts.total + " 個あります";
+  if (!regions?.length) return "枠の位置を計算しています";
+  const out = regions.find((r) => !r.area || r.area.visible < 0.7);
+  if (out) return NAMES[out.key] + "が画面の外です。少し下を映すか、はなれてください";
+  const small = regions.find((r) => !r.box);
+  if (small) return NAMES[small.key] + "が小さすぎます。もう少し近づいてください";
+  const few = regions.find((r) => !r.counts || r.counts.total < (r.key === "wide" ? MIN_POINTS : MIN_BOX_POINTS));
+  if (few) return NAMES[few.key] + "の点が少ないです。横から光を当てるか、つまみを右へ動かしてください";
+  if (regions[0].key === "wide") return "首のあたりに、点が " + regions[0].counts.total + " 個あります";
+  return "2つの枠を表示しています。首と胸骨上窩に合っているか、見てください";
 }

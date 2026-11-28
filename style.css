@@ -25,7 +25,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dot.weak { background: var(--weak); }
 .dot.face { background: #fff; }
 .cross { color: var(--lost); font-weight: bold; }
-.frame { height: 10px; border: 2px dashed var(--blue); }
+.frame { height: 10px; border: 2px solid var(--blue); }
+.frame.notch { border-color: #ffab40; }
+.check { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }
 #threshold { margin: 0; }

@@ -1,5 +1,5 @@
 // guide_test.mjs — 範囲の計算などの試験。  実行: node guide_test.mjs
-import { AREA, neckArea, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { AREA, BOXES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { makeFace } from "./test_face.mjs";
 
 const failures = [];
@@ -40,9 +40,24 @@ check("G11 強さの区切り", strengthOf(10) === "strong" && strengthOf(2) ===
 }
 check("G13 つまみ: 左端 = 5、右端 = 0.1、右ほど下がる。逆の計算も合う", near(minScoreFromSlider(0), 5, 1e-9) && near(minScoreFromSlider(100), 0.1, 1e-9) && minScoreFromSlider(60) < minScoreFromSlider(40) && near(minScoreFromSlider(sliderFromMinScore(0.6)), 0.6, 0.02));
 {
-  const a = area({ top: 100, h: 220 }), many = { total: 50 };
-  const g = (o) => guideText({ modelReady: true, hasFace: true, area: a, counts: many, paused: false, ...o });
-  check("G14 案内の文: 準備中、顔なし、画面の外、点が少ない、そろった、停止中", /準備/.test(g({ modelReady: false })) && /顔が見つかりません/.test(g({ hasFace: false })) && /画面の外/.test(g({ area: { ...a, visible: 0.5 } })) && /少ない/.test(g({ counts: { total: 3 } })) && /50 個/.test(g({})) && /止めています/.test(g({ paused: true })));
+  const a = area({ top: 100, h: 220 }), box = { x: 0, y: 0, w: 50, h: 50 };
+  const r = (key, o = {}) => ({ key, area: a, box, counts: { total: 20 }, ...o });
+  const g = (o) => guideText({ modelReady: true, hasFace: true, regions: [r("neck"), r("notch")], paused: false, ...o });
+  check("G14 案内の文: 準備中、顔なし、停止中、そろった", /準備/.test(g({ modelReady: false })) && /顔が見つかりません/.test(g({ hasFace: false })) && /止めています/.test(g({ paused: true })) && /2つの枠を表示しています/.test(g({})));
+  check("G15 案内の文は、どの枠の問題かを言う(画面の外、小さすぎる、点が少ない)", /胸骨上窩の枠が画面の外/.test(g({ regions: [r("neck"), r("notch", { area: { ...a, visible: 0.5 } })] })) && /胸骨上窩の枠が小さすぎ/.test(g({ regions: [r("neck"), r("notch", { box: null })] })) && /首の枠の点が少ない/.test(g({ regions: [r("neck", { counts: { total: 3 } }), r("notch")] })) && /首のあたりに、点が 20 個/.test(g({ regions: [r("wide")] })));
+}
+for (const h of [160, 250, 330]) {
+  const w = h * 0.75, top = 30, b = twoBoxes(makeFace({ frame: F, top, h, w }), F.w, F.h), chin = top + h;
+  const ok = ["neck", "notch"].every((k) => near(b[k].w, w * BOXES[k].widthK) && near(b[k].h, h * BOXES[k].heightK) && near(b[k].x + b[k].w / 2, 640) && near(b[k].y + b[k].h / 2, chin + h * BOXES[k].downK));
+  check(`G16 顔の高さ ${h}: 2つの枠の大きさと位置が、顔に比例する。首が上、胸骨上窩が下で、重ならない`, ok && b.neck.y > chin && b.neck.y + b.neck.h < b.notch.y && b.notch.w < b.neck.w, JSON.stringify(b));
+}
+{
+  const s = twoBoxes(makeFace({ frame: F, top: 60, h: 220 }), F.w, F.h), t = twoBoxes(makeFace({ frame: F, top: 60, h: 220, roll: 15 }), F.w, F.h);
+  const dn = (k) => s[k].x - t[k].x;
+  check("G17 顔が傾くと、下の枠ほど、横に大きくずれる", dn("neck") > 50 && dn("notch") > dn("neck") + 20, dn("neck") + " " + dn("notch"));
+  check("G18 顔が分からない時は null", twoBoxes(null, 1280, 720) === null && twoBoxes([], 1280, 720) === null);
+  const p = inflate({ x: 100, y: 200, w: 50, h: 40 }, 14, 640, 480), q = inflate({ x: 0, y: 460, w: 50, h: 20 }, 14, 640, 480);
+  check("G19 四角を広げる(画面の外には出ない)", p.x === 86 && p.y === 186 && p.w === 78 && p.h === 68 && q.x === 0 && q.y + q.h === 480 && q.w === 64, JSON.stringify([p, q]));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
-  <title>首の特徴点(試作 S1)</title>
+  <title>首の2つの枠(試作 S2)</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>首の特徴点(試作 S1)</h1>
-    <p class="note">首のあたりで、どんな特徴点が取れるかを見る画面です。映像は保存も送信もしません。</p>
+    <h1>首の2つの枠(試作 S2)</h1>
+    <p class="note">首と胸骨上窩の2つの枠を、顔の位置から推定して表示する画面です。映像は保存も送信もしません。</p>
   </header>
   <main>
     <section class="left">
@@ -27,12 +27,14 @@
       <button id="pause" type="button" disabled>止める</button>
       <div class="panel">
         <p id="counts">点: —</p>
+        <label class="check"><input id="wide" type="checkbox">首のあたり全体の点を見る(S1 の画面)</label>
         <ul class="legend">
           <li><span class="dot strong"></span>強い模様</li>
           <li><span class="dot mid"></span>中くらい</li>
           <li><span class="dot weak"></span>弱い模様</li>
           <li><span class="cross">×</span>見失った点</li>
-          <li><span class="frame"></span>首のあたりの範囲</li>
+          <li><span class="frame neck"></span>首の枠</li>
+          <li><span class="frame notch"></span>胸骨上窩の枠</li>
           <li><span class="dot face"></span>顔の点(目印)</li>
         </ul>
       </div>

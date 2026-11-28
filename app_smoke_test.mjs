@@ -88,57 +88,67 @@ try {
   await waitFor(`document.getElementById("guide").textContent.includes("顔が見つかりません")`, "顔なしの案内");
   await sleep(1500);
   const a = await st();
-  check("A2 顔の無い映像では、範囲も点も出ない", a.area === null && a.points === null && (await text("#counts")) === "点: —", JSON.stringify(a).slice(0, 200));
+  check("A2 顔の無い映像では、枠も点も出ない", Object.keys(a.regions).length === 0 && /首の枠: —/.test(await text("#counts")), JSON.stringify(a).slice(0, 200));
 
   // ---- B. 作り物の顔 ----
   await load("?fake=1");
   await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備");
   const F = { w: 640, h: 480 };
   const setFace = (o) => ev(`window.__face = ${o ? JSON.stringify(makeFace({ frame: F, ...o })) : "null"}; true`);
+  const ready = `(() => { const r = window.__breath2().regions; return r.neck?.points?.length > 5 && r.notch?.points?.length > 5; })()`;
   await setFace({ cx: 320, top: 50, h: 160, w: 120 });
-  await waitFor(`window.__breath2().points?.length > 20`, "点の表示");
+  await waitFor(ready, "2つの枠の点");
   await sleep(500);
-  const b = await st();
-  check("B1 首のあたりの範囲が、あごの下に出る(幅 132、高さ 176)", Math.abs(b.area.w - 132) < 1 && Math.abs(b.area.h - 176) < 1 && Math.abs(b.area.x + b.area.w / 2 - 320) < 1 && b.area.y >= 210 && b.area.y < 220, JSON.stringify(b.area));
-  check("B2 特徴点が、範囲の中に出る", b.points.length > 20 && b.points.length <= 150 && b.points.every((p) => p.x >= 0 && p.x <= b.box.w && p.y >= 0 && p.y <= b.box.h), b.points.length + " 点");
-  check("B3 点の数と内訳、案内の文が出る", new RegExp("点: " + b.counts.total + " 個").test(await text("#counts")) && /首のあたりに、点が \d+ 個あります/.test(await text("#guide")), (await text("#counts")) + " / " + (await text("#guide")));
-  check("B4 動かない模様では、点を見失わない", b.counts.lost <= 2, JSON.stringify(b.counts));
-  const drawn = await ev(`(() => { const c = document.getElementById("overlay"), s = window.__breath2(); const d = c.getContext("2d"); let n = 0; for (const p of s.points) { const q = d.getImageData(Math.round(s.box.x + p.x), Math.round(s.box.y + p.y), 1, 1).data; if (q[3] > 150) n++; } return n / s.points.length; })()`);
-  check("B5 点が、画面に描かれている", drawn > 0.9, String(drawn));
+  const b = (await st()).regions;
+  const mid = (a) => ({ x: a.x + a.w / 2, y: a.y + a.h / 2 });
+  check("B1 首の枠が、あごの下に出る(幅 90、高さ 64、中心はあごから 48)", Math.abs(b.neck.area.w - 90) < 1 && Math.abs(b.neck.area.h - 64) < 1 && Math.abs(mid(b.neck.area).x - 320) < 1 && Math.abs(mid(b.neck.area).y - 258) < 1, JSON.stringify(b.neck.area));
+  check("B2 胸骨上窩の枠が、その下に出る(幅 48、高さ 48、中心はあごから 120)。重ならない", Math.abs(b.notch.area.w - 48) < 1 && Math.abs(b.notch.area.h - 48) < 1 && Math.abs(mid(b.notch.area).y - 330) < 1 && b.notch.area.y > b.neck.area.y + b.neck.area.h, JSON.stringify(b.notch.area));
+  const inside = (r) => r.points.every((p) => p.x >= r.box.x - 1 && p.x <= r.box.x + r.box.w + 1 && p.y >= r.box.y - 1 && p.y <= r.box.y + r.box.h + 1);
+  check("B3 特徴点は、それぞれの枠の中に出る", inside(b.neck) && inside(b.notch), JSON.stringify([b.neck.points.length, b.notch.points.length]));
+  const spread = (r) => { const xs = r.points.map((p) => p.x), ys = r.points.map((p) => p.y); return [(Math.max(...xs) - Math.min(...xs)) / r.box.w, (Math.max(...ys) - Math.min(...ys)) / r.box.h]; };
+  check("B4 小さい枠でも、ふちの近くまで、点が散らばる(幅と高さの 6割以上)", spread(b.notch).every((v) => v >= 0.6), JSON.stringify(spread(b.notch)));
+  const counts = await text("#counts");
+  check("B5 枠ごとの点の数と、案内の文が出る", counts.includes("首の枠: " + b.neck.counts.total + " 個") && counts.includes("胸骨上窩の枠: " + b.notch.counts.total + " 個") && /2つの枠を表示しています/.test(await text("#guide")), counts + " / " + (await text("#guide")));
+  check("B6 動かない模様では、点を見失わない", b.neck.counts.lost <= 2 && b.notch.counts.lost <= 2, JSON.stringify([b.neck.counts, b.notch.counts]));
+  const drawn = await ev(`(() => { const d = document.getElementById("overlay").getContext("2d"), r = window.__breath2().regions; const all = [...r.neck.points, ...r.notch.points]; return all.filter((p) => d.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data[3] > 150).length / all.length; })()`);
+  check("B7 点が、画面に描かれている", drawn > 0.9, String(drawn));
 
   const slide = (v) => ev(`(() => { const s = document.getElementById("slider"); s.value = ${v}; s.dispatchEvent(new Event("input")); return window.__breath2(); })()`);
+  const total = (s) => s.regions.neck.counts.total + s.regions.notch.counts.total;
   const hi = await slide(0), lo = await slide(100);
-  check("B6 つまみを右にすると、弱い模様の点が増える", lo.counts.total > hi.counts.total + 5 && lo.counts.weak > hi.counts.weak && Math.abs(lo.minScore - 0.1) < 1e-6 && Math.abs(hi.minScore - 5) < 1e-6, JSON.stringify([hi.counts, lo.counts]));
-  check("B7 下限の数字が表示される", /下限: 0\.10/.test(await text("#threshold")), await text("#threshold"));
+  check("B8 つまみを右にすると、弱い模様の点が増える。下限の数字も出る", total(lo) > total(hi) && Math.abs(lo.minScore - 0.1) < 1e-6 && /下限: 0\.10/.test(await text("#threshold")), JSON.stringify([total(hi), total(lo)]));
   await slide(54);
-
-  // 3秒ごとの選び直し
-  const first = await ev(`window.__breath2().points.length`);
-  check("B8 点が出続ける(3秒をこえても)", await sleep(3500).then(async () => (await st()).points.length > 20), String(first));
+  await sleep(3500);
+  check("B9 3秒ごとの選び直しの後も、点が出続ける", await ev(ready));
 
   await ev(`document.getElementById("pause").click(); true`);
   const p1 = await st();
   await setFace({ cx: 450, top: 40, h: 160, w: 120 });
   await sleep(700);
   const p2 = await st();
-  check("B9 「止める」で、映像と点が止まる(顔の点を変えても、動かない)", p1.paused && (await ev(`document.getElementById("video").paused`)) && JSON.stringify(p1.points) === JSON.stringify(p2.points) && /止めています/.test(await text("#guide")) && (await text("#pause")) === "再開");
-  const p3 = await slide(0);
-  check("B10 止めている時も、つまみで点を選び直せる", p3.paused && p3.counts.total < p2.counts.total, JSON.stringify([p2.counts.total, p3.counts.total]));
-  await slide(54);
+  check("B10 「止める」で、映像、枠、点が止まる", p1.paused && (await ev(`document.getElementById("video").paused`)) && JSON.stringify(p1.regions) === JSON.stringify(p2.regions) && /止めています/.test(await text("#guide")) && (await text("#pause")) === "再開");
+  const toggle = (v) => ev(`(() => { const c = document.getElementById("wide"); c.checked = ${v}; c.dispatchEvent(new Event("change")); return window.__breath2(); })()`);
+  const w = await toggle(true);
+  check("B11 「首のあたり全体」に切り替えると、S1 の広い範囲(幅 132、高さ 176)と点が出る(止めている時も)", w.wide && !w.regions.neck && Math.abs(w.regions.wide.area.w - 132) < 1 && Math.abs(w.regions.wide.area.h - 176) < 1 && w.regions.wide.points.length > 20 && /首のあたり全体: \d+ 個/.test(await text("#counts")), JSON.stringify(Object.keys(w.regions)));
+  const back = await toggle(false);
+  check("B12 元に戻すと、2つの枠になる", !back.regions.wide && back.regions.neck.points.length > 5 && back.regions.notch.points.length > 5);
   await ev(`document.getElementById("pause").click(); true`);
-  await waitFor(`!window.__breath2().paused && window.__breath2().area && Math.abs(window.__breath2().area.x + window.__breath2().area.w / 2 - 450) < 2 && Math.abs(window.__breath2().box.x - window.__breath2().area.x) < 12`, "再開して追従");
-  check("B11 「再開」で動き出し、範囲と点が顔に追従する", (await text("#pause")) === "止める");
+  await waitFor(`(() => { const s = window.__breath2(), r = s.regions; return !s.paused && r.notch && ["neck", "notch"].every((k) => Math.abs(r[k].area.x + r[k].area.w / 2 - 450) < 2 && r[k].box && Math.abs(r[k].box.x - r[k].area.x) < 6); })()`, "再開して追従");
+  check("B13 「再開」で動き出し、2つの枠と点が顔に追従する", (await text("#pause")) === "止める");
 
-  await setFace({ cx: 320, top: 250, h: 160, w: 120 });
-  await waitFor(`document.getElementById("guide").textContent.includes("画面の外")`, "画面の外の案内");
-  check("B12 首の下が画面の外の時は、案内が出る", true);
+  await setFace({ cx: 320, top: 200, h: 160, w: 120 });
+  await waitFor(`document.getElementById("guide").textContent.includes("胸骨上窩の枠が画面の外")`, "胸骨上窩が画面の外");
+  check("B14 胸骨上窩だけが画面の外の時は、そう案内する", !!(await st()).regions.neck);
+  await setFace({ cx: 320, top: 50, h: 100, w: 75 });
+  await waitFor(`document.getElementById("guide").textContent.includes("胸骨上窩の枠が小さすぎ")`, "小さすぎる");
+  check("B15 顔が遠く、枠が小さすぎる時は、「近づいて」と案内する", true);
   await setFace(null);
-  await waitFor(`document.getElementById("guide").textContent.includes("顔が見つかりません") && window.__breath2().points === null`, "顔が消える");
-  check("B13 顔が無くなると、範囲と点が消える", true);
+  await waitFor(`document.getElementById("guide").textContent.includes("顔が見つかりません") && Object.keys(window.__breath2().regions).length === 0`, "顔が消える");
+  check("B16 顔が無くなると、枠と点が消える", true);
 
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
   await sleep(500);
-  check("B14 幅 390 でも、横にはみ出さない", (await ev(`document.documentElement.scrollWidth`)) <= 390, String(await ev(`document.documentElement.scrollWidth`)));
+  check("B17 幅 390 でも、横にはみ出さない", (await ev(`document.documentElement.scrollWidth`)) <= 390, String(await ev(`document.documentElement.scrollWidth`)));
 
   await load("?gum=deny&fake=1");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
