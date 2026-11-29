@@ -250,14 +250,21 @@ try {
 
   // ---- 呼吸の測定(M1) ----
   const click = (id) => ev(`document.getElementById("${id}").click(); true`);
-  await load("?gum=breath&fake=1&sec=28");
+  const startM = async () => { await click("measure"); await waitFor(`window.__breath2().measuring`, "準備の後の開始", 8000); };
+  await load("?gum=breath&fake=1&sec=28&prep=1");
   await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(測定)");
   check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
   await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線", 10000);
   await sleep(500);
   const before = await st();
-  await click("measure"); await sleep(1500);
+  await click("measure"); await sleep(200);
+  const preparing = await st();
+  check("R1 押すと、まず準備中になる(まだ測らない。「中止」が出て、止める・つまみは使えない)", preparing.preparing && !preparing.measuring && /準備中 あと 1 秒/.test(await text("#guide")) && (await text("#brNeck")) === "準備中" && await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`), JSON.stringify([preparing.preparing, await text("#guide")]));
+  await click("cancel"); await sleep(1500);
+  check("R2 準備中に中止すると、測り始めない", !(await st()).preparing && !(await st()).measuring && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("pause").disabled && !document.getElementById("measure").hidden`));
+  await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる(準備の後)", 8000);
+  await startM(); await sleep(1500);
   const during = await st();
   check("M2 開始すると、2つの枠の点が選ばれて、測定中になる", during.measuring && during.measure.neck.count >= 5 && during.measure.notch.count >= 5 && during.measure.neck.samples > 20 && /測定中 残り/.test(await text("#guide")), JSON.stringify(during.measure));
   const lineY = (x) => 285 - Math.abs(x - 320) * 0.3;
@@ -266,7 +273,7 @@ try {
   await click("cancel"); await sleep(300);
   check("M5 中止すると、結果は出ず、元に戻る", !(await st()).measuring && (await st()).last === null && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("pause").disabled && !document.getElementById("slider").disabled`));
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる", 8000);
-  await click("measure");
+  await startM();
   await waitFor(`!window.__breath2().measuring`, "測定の終わり", 45000);
   const r = await st();
   check("M6 首と胸骨上窩の両方で、15 ± 1 回/分", r.last.neck.ok && r.last.notch.ok && Math.abs(r.last.neck.bpm - 15) <= 1 && Math.abs(r.last.notch.bpm - 15) <= 1, JSON.stringify(r.last));
@@ -289,7 +296,7 @@ try {
   check("M21 位相の波形と欄の文、グラフの桃色の線が出る", phase.every((t) => /^回数: 1[456]\.\d 回\/分。対象の区画/.test(t)) && phaseWaves[0] > 500 && phaseWaves[1] > 500 && phaseWaves[2] > 100 && phaseWaves[3] > 100, JSON.stringify([phase, phaseWaves]));
   check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
-  await click("measure"); await sleep(4000);
+  await startM(); await sleep(4000);
   await setFace(null); await sleep(12000);
   check("M10 途中で顔が見えなくなっても、枠は固定したまま、測定は続く", (await st()).measuring && (await st()).locked && /顔が見えません/.test(await text("#guide")));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
@@ -302,13 +309,33 @@ try {
 
   check("M12b 内訳が出る(顔のずれは 0% より大きい)", notes2.every((t) => /内訳\(コマの割合\): 顔のずれ [1-9]\d*% \/ 点の飛び \d+% \/ 半分以上見失い \d+%/.test(t)), JSON.stringify(notes2));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備(3)", 10000);
-  await click("measure"); await sleep(300);
+  await startM(); await sleep(300);
   await setFace({ cx: 380, top: 73, h: 160, w: 120 });
   await waitFor(`!window.__breath2().measuring`, "測定の終わり(3)", 45000);
   const notes3 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M14 ずっと顔がずれていると、除かずに計算した参考の波と、その説明が出る", notes3.every((t) => /^参考\(灰色\): ほとんどの区間/.test(t) && /顔のずれ (9\d|100)%/.test(t)) && (await text("#brNeck")) === "測り直し", JSON.stringify(notes3));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
 
+  // ---- 準備の秒数(指定しない時) ----
+  await load("?gum=breath&fake=1&sec=10");
+  await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(5秒の確認)");
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`!document.getElementById("measure").disabled`, "固定(5秒の確認)", 10000);
+  const tClick = Date.now();
+  await click("measure"); await sleep(300);
+  const first = await text("#guide");
+  await waitFor(`window.__breath2().measuring`, "開始(5秒の後)", 9000);
+  const waited = (Date.now() - tClick) / 1000;
+  check("R3 指定しなければ、準備は約5秒", /準備中 あと 5 秒/.test(first) && waited > 4.5 && waited < 7, first + " / " + waited.toFixed(1) + " 秒");
+  await click("cancel"); await sleep(300);
+  await waitFor(`!document.getElementById("measure").disabled`, "固定(固定なしの確認)", 8000);
+  await click("measure"); await sleep(3000);
+  await setFace(null);   // 準備の途中で顔が見えなくなる(約1秒で、固定が解除される)
+  await waitFor(`!window.__breath2().preparing`, "準備の終わり", 8000); await sleep(300);
+  check("R4 準備の終わりに枠が固定されていなければ、開始しないで理由を出す", !(await st()).measuring && !(await st()).preparing && /固定されていなかった/.test(await text("#measureNote")), await text("#measureNote"));
+
+  await load("?gum=deny&fake=1");
+  check("R5 指定しなければ、測定は30秒", /測定開始\(30秒\)/.test(await text("#measure")), await text("#measure"));
   await load("?gum=deny&fake=1");
   check("M17 ピラミッドの欄も、測定の前は「測定していません」", (await text("#pyrNeckNote")) === "測定していません" && (await text("#pyrNotchNote")) === "測定していません");
   check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgPhase")) === "—" && (await text("#phaseNeckNote")) === "測定していません");
