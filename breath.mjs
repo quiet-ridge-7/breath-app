@@ -10,7 +10,6 @@ export const BR = {          // ★ しきい値は、すべて仮の値。実�
   peakMin: 0.45,             // まとめた波の、山のはっきり度の下限
   speedMin: 0.42,            // 「動きの速さ」で見ても、同じ山があること(はっきり度の下限)。ゆっくりした、でたらめな揺れを、除くため
   agreeMin: 0.5,             // 上位の点のうち、同じ回数を示す割合の下限
-  halfDiffMax: 4,            // 前半と後半の回数の差の上限(回/分)
   movedMax: 0.25,            // 大きく動いた時間の割合の上限
   ampMin: 0.02,              // 動きの大きさの下限(画素。標準偏差)
   okMin: 0.8,                // 追えていたコマの割合が、これより少ない点は、使わない
@@ -25,7 +24,6 @@ export const REASONS = {
   none: "呼吸らしい動きが見つかりません",
   weak: "波の周期が、はっきりしません",
   agree: "点ごとの回数が、そろいません",
-  halves: "前半と後半の回数が、合いません",
 };
 
 const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
@@ -180,7 +178,19 @@ export function averageSpectrum(list, opt = BR) {
   return { freqs, power: power || [] };
 }
 
-// 平均したスペクトルで、回数を判定する。reference: 除かずに計算した時など、回数を出さない
+// 参考の回数(回/分): 呼吸の速さの範囲の中の、いちばん高い山。範囲の端が高いだけの所は、山とみなさない。山がなければ null
+export function roughPeak(sp, opt = BR) {
+  const { freqs, power } = sp;
+  let best = -1;
+  for (let k = 1; k < freqs.length - 1; k++) {
+    if (freqs[k] < opt.lo - 1e-9 || freqs[k] > opt.hi + 1e-9) continue;
+    if (!(power[k] > 0) || power[k] < power[k - 1] || power[k] < power[k + 1]) continue;
+    if (best < 0 || power[k] > power[best]) best = k;
+  }
+  return best < 0 ? null : freqs[best] * 60;
+}
+
+// 平均したスペクトルで、回数を判定する。reference: 除かずに計算した時など、合格にしない
 function judgeAverage(chans, bins, duration, moved, reference, opt) {
   const sp = averageSpectrum(chans, opt), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
   const part = (from, to) => {
@@ -193,8 +203,9 @@ function judgeAverage(chans, bins, duration, moved, reference, opt) {
   const speed = Math.abs(sv.f - pk.f) <= opt.peakHalf ? sv.q : 0;
   const reason = reference ? "moved" : !chans.length ? "none" : duration < opt.minSec ? "short" : moved > opt.movedMax ? "moved"
     : amp < opt.ampMin ? "none" : pk.q < opt.avgPeakMin || speed < opt.avgSpeedMin ? "weak"
-      : halfA === null || halfB === null || Math.abs(halfA - halfB) > opt.halfDiffMax ? "halves" : null;
-  return { ok: !reason, bpm: reason ? null : pk.f * 60, reason, message: reason ? REASONS[reason] : "", peak: pk.q, speed, halfA, halfB, reference, spectrum: sp };
+      : null;
+  // 前半と後半の回数(halfA, halfB)は、判定には使わず、参考として表示する
+  return { ok: !reason, bpm: reason ? null : pk.f * 60, rough: reason ? roughPeak(sp, opt) : pk.f * 60, reason, message: reason ? REASONS[reason] : "", peak: pk.q, speed, halfA, halfB, reference, spectrum: sp };
 }
 
 // samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved, (away, jumped, mostlyLost) }]
@@ -203,7 +214,17 @@ export function analyze(samples, opt = BR) {
   const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
   const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0, tracked: 0, causes: null, unfiltered: false };
   let avg = null;
-  const fail = (reason, wave = [], bpm = null, reference = false) => ({ ok: false, bpm: null, rough: bpm, reason, message: REASONS[reason], quality: q, wave, reference, avg, fs: opt.fs, duration });
+  // 前半と後半の回数。判定には使わず、参考として表示する
+  const halves = (wave) => {
+    const half = Math.floor(wave.length / 2);
+    const [a, b] = [wave.slice(0, half), wave.slice(wave.length - half)].map((part) => bandPeak(spectrum(detrend(part), opt.fs), opt));
+    q.halfA = a.q > 0 ? a.f * 60 : null; q.halfB = b.q > 0 ? b.f * 60 : null;
+  };
+  // 合格でない時も、波があれば、参考の回数(rough)を付ける
+  const fail = (reason, wave = [], reference = false) => {
+    if (wave.length) halves(wave);
+    return { ok: false, bpm: null, rough: wave.length ? roughPeak(spectrum(detrend(wave), opt.fs), opt) : null, reason, message: REASONS[reason], quality: q, wave, reference, avg, fs: opt.fs, duration };
+  };
   if (duration < 5) return fail("short");
   const bad = badFrames(samples);
   q.moved = bad.reduce((s, v) => s + v, 0) / samples.length;
@@ -220,13 +241,13 @@ export function analyze(samples, opt = BR) {
     const good = raw.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax), pool = good.length >= opt.minSel ? good : raw.slice(0, opt.minSel);
     q.unfiltered = pool.length > 0;
     if (opt.average) avg = judgeAverage(raw, bins, duration, q.moved, true, opt);
-    return fail(duration < opt.minSec ? "short" : "moved", pool.length ? combine(pool, bins, opt).wave : [], null, pool.length > 0);
+    return fail(duration < opt.minSec ? "short" : "moved", pool.length ? combine(pool, bins, opt).wave : [], pool.length > 0);
   }
   if (opt.average) avg = judgeAverage(chans, bins, duration, q.moved, false, opt);
   if (sel.length < opt.minSel) {
     // 足りない時も、良い順に使って「参考」の波を作る(回数は出さない)
     const pool = chans.slice(0, opt.minSel);
-    return fail(duration < opt.minSec ? "short" : q.moved > opt.movedMax ? "moved" : "none", pool.length ? combine(pool, bins, opt).wave : [], null, pool.length > 0);
+    return fail(duration < opt.minSec ? "short" : q.moved > opt.movedMax ? "moved" : "none", pool.length ? combine(pool, bins, opt).wave : [], pool.length > 0);
   }
   const { wave, amp } = combine(sel, bins, opt);
   q.amp = amp;
@@ -236,15 +257,12 @@ export function analyze(samples, opt = BR) {
   const bpm = pk.f * 60;
   const top = chans.slice(0, Math.max(opt.minSel, Math.ceil(chans.length / 4)));
   q.agree = top.filter((c) => c.sq > 0 && Math.abs(c.sf - pk.f) <= 0.04).length / top.length;
-  const half = Math.floor(bins / 2);
-  const a = bandPeak(spectrum(detrend(wave.slice(0, half)), opt.fs), opt), b = bandPeak(spectrum(detrend(wave.slice(bins - half)), opt.fs), opt);
-  q.halfA = a.q > 0 ? a.f * 60 : null; q.halfB = b.q > 0 ? b.f * 60 : null;
-  if (duration < opt.minSec) return fail("short", wave, bpm);
-  if (q.moved > opt.movedMax) return fail("moved", wave, bpm);
-  if (q.amp < opt.ampMin) return fail("none", wave, bpm);
-  if (q.peak < opt.peakMin || q.speed < opt.speedMin) return fail("weak", wave, bpm);
-  if (q.agree < opt.agreeMin) return fail("agree", wave, bpm);
-  if (q.halfA === null || q.halfB === null || Math.abs(q.halfA - q.halfB) > opt.halfDiffMax) return fail("halves", wave, bpm);
+  if (duration < opt.minSec) return fail("short", wave);
+  if (q.moved > opt.movedMax) return fail("moved", wave);
+  if (q.amp < opt.ampMin) return fail("none", wave);
+  if (q.peak < opt.peakMin || q.speed < opt.speedMin) return fail("weak", wave);
+  if (q.agree < opt.agreeMin) return fail("agree", wave);
+  halves(wave);
   return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, avg, fs: opt.fs, duration };
 }
 

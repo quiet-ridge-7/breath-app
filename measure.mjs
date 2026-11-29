@@ -37,6 +37,21 @@ export function lineWarning(line, sure) {
   return sure ? "" : "襟の線が参考(点線)です。点の選び方が間違っている可能性があります";
 }
 
+// 回数の表示。合格は「(判定)」、基準に合わないが山がある時は「(参考)」。波が作れない時は「測れません」
+export function rateLabel(r) {
+  if (r?.ok) return r.bpm.toFixed(1) + "(判定)";
+  return r && r.rough != null && r.wave?.length !== 0 ? r.rough.toFixed(1) + "(参考)" : "測れません";
+}
+
+// 波形の欄の最初に出す、回数のまとめ(測定の後だけ。平均の判定がある時に使う)
+export function summaryText(result) {
+  const one = (r) => rateLabel(r) + (r && !r.ok && r.message ? " 理由: " + r.message : "");
+  const half = (v) => (v == null ? "—" : v.toFixed(1));
+  const q = result.quality;
+  return "今の判定: " + one(result) + "。" + (result.avg ? "スペクトル平均: " + one(result.avg) + "。" : "")
+    + (q.halfA != null || q.halfB != null ? "前半 " + half(q.halfA) + " / 後半 " + half(q.halfB) + " 回(参考)。" : "");
+}
+
 // 波形の欄の説明。count: 選んだ点の数(測定していなければ null)、result: analyze の結果(まだなら null)
 export function waveText(count, result = null) {
   if (count === null) return "測定していません";
@@ -46,15 +61,16 @@ export function waveText(count, result = null) {
   const q = result.quality;
   const pct = (v) => Math.round(v * 100) + "%";
   const causes = q.causes ? "。内訳(コマの割合): 顔のずれ " + pct(q.causes.away) + " / 点の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) : "";
+  const summary = result.avg ? summaryText(result) : "";
   const detail = head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
   if (!result.wave.length) {
     const why = result.duration < 5 ? "測定が短すぎます"
       : q.tracked === 0 ? "8割以上追えた点がありません"
       : q.moved > BR.movedMax ? "大きく動いた時間が多すぎます" : "点の動きが見つかりません";
-    return "波を作れません: " + why + "。" + detail;
+    return summary + "波を作れません: " + why + "。" + detail;
   }
-  if (result.reference) return (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") + detail;
-  return detail;
+  if (result.reference) return summary + (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") + detail;
+  return summary + detail;
 }
 
 // ピラミッドと位相の波形の欄の説明。total: 対象の数(測定していなければ null)、result: 結果(まだなら null)
@@ -64,11 +80,10 @@ export function pyramidText(total, result = null, unit = "画素", min = PYR.min
   if (total < min) return "波を作れません: 襟の線より上の" + unit + "が少なすぎます(" + total + " 個)";
   if (!result) return "対象の" + unit + " " + total + " 個。波形は、測定の終わりに計算します";
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
-  const rate = result.ok ? "回数: " + result.bpm.toFixed(1) + " 回/分" : "回数: 測り直し(" + result.message + ")";
   const detail = "対象の" + unit + " " + total + " 個から、" + (unit === "画素" ? "変化の大きい " : "模様の強い ") + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + (q.causes ? "(顔のずれのコマ " + pct(q.causes.away) + ")" : "");
   const note = !result.wave.length ? "波を作れません: " + (unit === "画素" ? "明るさ" : "位相") + "の変化が見つからないか、時間が足りません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間で顔がずれていたため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした変化が足りません。呼吸ではないかもしれません。") : "";
-  return rate + "。" + note + detail;
+  return summaryText(result) + note + detail;
 }
 
 // 比較の表の1マス(首と上窩の2行)。last: 測定の結果(なければ null)。method: 方法の名前。row: "now"(今の判定)か "avg"(スペクトル平均)
@@ -76,7 +91,8 @@ export function compareText(last, method, row) {
   if (!last) return "—";
   return KEYS.map((key) => {
     const result = last[key]?.[method], r = row === "avg" ? result?.avg : result;
-    return (key === "neck" ? "首 " : "上窩 ") + (!result ? "測れません" : r?.ok ? r.bpm.toFixed(1) : "測り直し");
+    // 平均の判定には波がないので、rough の有無だけで決まる
+    return (key === "neck" ? "首 " : "上窩 ") + (result ? rateLabel(r) : "測れません");
   }).join("\n");
 }
 
@@ -85,6 +101,6 @@ export function resultText(entry) {
   if (!entry) return { main: "—", note: "" };
   const note = "使った点 " + entry.count + " 個";
   if (!entry.result) return { main: "測れません", note: "点が少なすぎます(" + MEASURE.minPoints + " 個以上が必要)。" + note };
-  if (entry.result.ok) return { main: entry.result.bpm.toFixed(1) + " 回/分", note };
-  return { main: "測り直し", note: entry.result.message + "。" + note };
+  if (entry.result.ok) return { main: rateLabel(entry.result), note };
+  return { main: rateLabel(entry.result), note: "理由: " + entry.result.message + "。" + note };
 }

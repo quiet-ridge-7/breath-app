@@ -59,7 +59,8 @@ for (const bpm of [8, 15, 22, 30]) {
 {
   let given = [];
   for (let s = 1; s <= 20; s++) { const a = analyze(make({ seed: 200 + s, bpm: 0, walk: 0.03 })); if (a.ok) given.push(s + ":" + a.bpm.toFixed(1)); }
-  check("B4 点がばらばらに、ふらふら動く(20通り)では、回数を出さない", given.length === 0, given.join(" "));
+  // 前半と後半の確認を判定から外したので、まれに合格が出る(利用者の希望。2026-11-29)
+  check("B4 点がばらばらに、ふらふら動く(20通り)では、ほとんど合格を出さない(1回まで)", given.length <= 1, given.length + " 回 " + given.join(" "));
 }
 {
   // すべての点が、同じ不規則な動き(頭が、でたらめに揺れる)
@@ -97,7 +98,7 @@ for (const bpm of [8, 15, 22, 30]) {
 {
   const s = make({ seed: 11, shared: (t) => 0.15 * Math.sin(t < 30 ? (2 * Math.PI * 12 * t) / 60 : (2 * Math.PI * 24 * t) / 60) });
   const a = analyze(s);
-  check("B10 前半 12・後半 24 回/分のように、大きく変わる時は、回数を出さない", !a.ok, info(a));
+  check("B10 前半 12・後半 24 回/分のように大きく変わる時は、山がはっきりせず、判定にならない", !a.ok, info(a));
 }
 {
   const s = make({ seed: 12, bpm: 16 });
@@ -176,6 +177,16 @@ for (const bpm of [8, 15, 22, 30]) {
   const all = analyze(s, { ...BR, average: true });
   check("B25 平均の判定: 18 回/分。指定しない時は付かない。全部が除かれる時は参考(回数なし)", good.avg.ok && Math.abs(good.avg.bpm - 18) <= 1 && !good.avg.reference && none.avg === null && !all.avg.ok && all.avg.bpm === null && all.avg.reference && all.avg.reason === "moved" && all.avg.spectrum.power.length > 300, JSON.stringify([good.avg.bpm, all.avg.reason]));
 }
+{
+  const s = make({ seed: 11, shared: (t) => 0.15 * Math.sin(t < 30 ? (2 * Math.PI * 12 * t) / 60 : (2 * Math.PI * 24 * t) / 60) });
+  const a = analyze(s, { ...BR, average: true, peakMin: 0, speedMin: 0, agreeMin: 0, avgPeakMin: 0, avgSpeedMin: 0 });
+  check("B26 前半と後半が違っても、それだけでは落とさない(前半・後半の回数は、参考に残る)", a.ok && a.avg.ok && Math.abs(a.quality.halfA - 12) <= 2 && Math.abs(a.quality.halfB - 24) <= 2, info(a) + " 前半 " + a.quality.halfA + " 後半 " + a.quality.halfB);
+}
+{
+  const weak = analyze(s26(), { ...BR, average: true, peakMin: 1.1, avgPeakMin: 1.1 }), still = analyze(make({ bpm: 0, noise: 0 }), { ...BR, average: true });
+  check("B27 合格でない時も、山があれば参考の回数が付く(今の判定と平均)。波がない時は付かない", !weak.ok && weak.bpm === null && Math.abs(weak.rough - 18) <= 1 && !weak.avg.ok && Math.abs(weak.avg.rough - 18) <= 1 && !still.ok && still.rough === null && still.avg.rough === null, JSON.stringify([weak.rough, weak.avg.rough, still.rough, still.avg.rough]));
+}
+function s26() { return make({ seed: 9, bpm: 18 }); }
 check("B14 タップ: 5秒ごと7回 → 12 回/分",tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
 check("B15 タップが2回以下、または短すぎる時は、出さない", tapRate([1, 6]) === null && tapRate([1, 2, 3]) === null);
 {

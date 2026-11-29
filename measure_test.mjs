@@ -20,8 +20,8 @@ check("M3 線がない時は、枠の中なら使う", pointFilter(box, cut, nul
 }
 check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lineWarning(null, false)) && /点線/.test(lineWarning(line, false)) && lineWarning(line, true) === "");
 {
-  const a = resultText({ count: 12, result: { ok: true, bpm: 15.04 } }), b = resultText({ count: 8, result: { ok: false, message: "波の周期が、はっきりしません" } }), c = resultText({ count: 2, result: null });
-  check("M6 結果の文: 回数、測り直し(理由)、点が少ない", a.main === "15.0 回/分" && /12 個/.test(a.note) && b.main === "測り直し" && /はっきりしません/.test(b.note) && c.main === "測れません" && /2 個/.test(c.note) && resultText(null).main === "—", JSON.stringify([a, b, c]));
+  const a = resultText({ count: 12, result: { ok: true, bpm: 15.04 } }), b = resultText({ count: 8, result: { ok: false, rough: 11.4, wave: [1], message: "波の周期が、はっきりしません" } }), c = resultText({ count: 2, result: null });
+  check("M6 結果の文: 判定、参考(理由)、点が少ない", a.main === "15.0(判定)" && /12 個/.test(a.note) && b.main === "11.4(参考)" && /理由: 波の周期が、はっきりしません/.test(b.note) && c.main === "測れません" && /2 個/.test(c.note) && resultText(null).main === "—", JSON.stringify([a, b, c]));
 }
 {
   const res = (o = {}) => ({ wave: [1, 2], reference: false, duration: 60, quality: { tracked: 20, used: 6, moved: 0.1 }, ...o });
@@ -38,15 +38,15 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   check("M8 内訳と、除かずに計算した参考の波の文", /^参考\(灰色\): ほとんどの区間/.test(t) && /内訳\(コマの割合\): 顔のずれ 97% \/ 点の飛び 12% \/ 半分以上見失い 0%/.test(t), t);
 }
 {
-  const res = (o = {}) => ({ ok: true, bpm: 15.04, message: "", wave: [1], reference: false, pixels: { used: 150 }, quality: { used: 9, moved: 0.1, unfiltered: false, causes: { away: 0.05 } }, ...o });
+  const res = (o = {}) => ({ ok: true, bpm: 15.04, message: "", wave: [1], reference: false, pixels: { used: 150 }, quality: { used: 9, halfA: 12, halfB: null, moved: 0.1, unfiltered: false, causes: { away: 0.05 } }, ...o });
   const idle = pyramidText(null), few = pyramidText(3), wait = pyramidText(900), good = pyramidText(900, res());
-  const ref = pyramidText(900, res({ ok: false, message: "大きく動いた時間が多すぎます", reference: true, quality: { used: 0, moved: 1, unfiltered: true, causes: { away: 1 } } }));
-  check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^回数: 15\.0 回\/分。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%\(顔のずれのコマ 5%\)/.test(good) && /^回数: 測り直し\(大きく動いた時間が多すぎます\)。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
+  const ref = pyramidText(900, res({ ok: false, rough: 8.25, message: "大きく動いた時間が多すぎます", reference: true, quality: { used: 0, moved: 1, unfiltered: true, causes: { away: 1 } } }));
+  check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^今の判定: 15\.0\(判定\)。前半 12\.0 \/ 後半 — 回\(参考\)。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%\(顔のずれのコマ 5%\)/.test(good) && /^今の判定: 8\.3\(参考\) 理由: 大きく動いた時間が多すぎます。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
 }
 {
-  const last = { neck: { result: { ok: true, bpm: 15.04, avg: { ok: false } }, pyr: null }, notch: { result: { ok: false, avg: { ok: true, bpm: 12 } }, pyr: { ok: true, bpm: 20, avg: null } } };
+  const last = { neck: { result: { ok: true, bpm: 15.04, avg: { ok: false, rough: 9.96 } }, pyr: null }, notch: { result: { ok: false, rough: null, wave: [], avg: { ok: true, bpm: 12 } }, pyr: { ok: true, bpm: 20, avg: null } } };
   const t = [compareText(null, "result", "now"), compareText(last, "result", "now"), compareText(last, "result", "avg"), compareText(last, "pyr", "now"), compareText(last, "pyr", "avg")];
-  check("M10 比較の表のマス: 回数、測り直し、測れません、未測定", t[0] === "—" && t[1] === "首 15.0\n上窩 測り直し" && t[2] === "首 測り直し\n上窩 12.0" && t[3] === "首 測れません\n上窩 20.0" && t[4] === "首 測れません\n上窩 測り直し", JSON.stringify(t));
+  check("M10 比較の表のマス: 判定、参考、測れません、未測定", t[0] === "—" && t[1] === "首 15.0(判定)\n上窩 測れません" && t[2] === "首 10.0(参考)\n上窩 12.0(判定)" && t[3] === "首 測れません\n上窩 20.0(判定)" && t[4] === "首 測れません\n上窩 測れません", JSON.stringify(t));
 }
 {
   const res = { ok: false, message: "波の周期が、はっきりしません", wave: [1], reference: false, pixels: { used: 40 }, quality: { used: 1, moved: 0, causes: { away: 0 } } };
