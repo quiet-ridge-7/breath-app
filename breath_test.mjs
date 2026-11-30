@@ -187,6 +187,11 @@ for (const bpm of [8, 15, 22, 30]) {
   check("B27 合格でない時も、山があれば参考の回数が付く(今の判定と平均)。波がない時は付かない", !weak.ok && weak.bpm === null && Math.abs(weak.rough - 18) <= 1 && !weak.avg.ok && Math.abs(weak.avg.rough - 18) <= 1 && !still.ok && still.rough === null && still.avg.rough === null, JSON.stringify([weak.rough, weak.avg.rough, still.rough, still.avg.rough]));
 }
 function s26() { return make({ seed: 9, bpm: 18 }); }
+{
+  const s = make({ seed: 9, sec: 30, bpm: 18 });
+  const a = analyze(s, { ...BR, average: true }), plain = analyze(s), still = analyze(make({ sec: 30, bpm: 0, noise: 0 }), { ...BR, average: true });
+  check("B28 正弦波フィット: 18 回/分を当てる(参考)。指定しない時は付かない。波がない時は数字なし", !a.sine.ok && Math.abs(a.sine.rough - 18) <= 1 && a.sine.r2 > 0.3 && plain.sine === null && still.sine.rough === null, JSON.stringify([a.sine.rough, still.sine]));
+}
 check("B14 タップ: 5秒ごと7回 → 12 回/分",tapRate([0, 5, 10, 15, 20, 25, 30]) === 12);
 check("B15 タップが2回以下、または短すぎる時は、出さない", tapRate([1, 6]) === null && tapRate([1, 2, 3]) === null);
 {

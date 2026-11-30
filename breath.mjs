@@ -16,6 +16,7 @@ export const BR = {          // ★ しきい値は、すべて仮の値。実�
   allBad: 0.9,               // 除く区間がこれ以上の時は、除かずに計算した「参考」の波だけを作る
   avgPeakMin: 0.3,           // 平均したスペクトルの、山のはっきり度の下限
   avgSpeedMin: 0.3,          // 同じく「動きの速さ」で見た、下限
+  sineStep: 0.15,            // 正弦波フィットで調べる回数のきざみ(回/分)
 };
 
 export const REASONS = {
@@ -208,12 +209,62 @@ function judgeAverage(chans, bins, duration, moved, reference, opt) {
   return { ok: !reason, bpm: reason ? null : pk.f * 60, rough: reason ? roughPeak(sp, opt) : pk.f * 60, reason, message: reason ? REASONS[reason] : "", peak: pk.q, speed, halfA, halfB, reference, spectrum: sp };
 }
 
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+
+// 長さ 1 で、たがいに直角な組にする。先に basis の成分を取り除く
+function ortho(vectors, basis) {
+  const out = [];
+  for (let v of vectors) {
+    v = v.slice();
+    for (const q of [...basis, ...out]) { const c = dot(v, q); for (let i = 0; i < v.length; i++) v[i] -= c * q[i]; }
+    const len = Math.sqrt(dot(v, v));
+    if (len > 1e-9) out.push(v.map((x) => x / len));
+  }
+  return out;
+}
+
+const designs = new Map();   // 長さごとの、当てはめる形(作り直さないように、覚えておく)
+function sineDesign(n, opt) {
+  const key = [n, opt.fs, opt.lo, opt.hi, opt.sineStep].join();
+  if (!designs.has(key)) {
+    const t = Array.from({ length: n }, (_, i) => i / opt.fs), u = t.map((_, i) => (2 * i) / Math.max(1, n - 1) - 1);
+    const trend = ortho([u.map(() => 1), u, u.map((x) => x * x)], []), freqs = [];
+    for (let bpm = opt.lo * 60; bpm <= opt.hi * 60 + 1e-9; bpm += opt.sineStep) {
+      const w = (2 * Math.PI * bpm) / 60;
+      freqs.push({ bpm, q: ortho([t.map((x) => Math.cos(w * x)), t.map((x) => Math.sin(w * x))], trend) });
+    }
+    if (designs.size > 8) designs.clear();
+    designs.set(key, freqs);
+  }
+  return designs.get(key);
+}
+
+// 正弦波フィット: すべての候補に、共通の周波数の正弦波(大きさと時間のずれは、候補ごと)を当てはめる。
+// 候補の d は、ゆっくりした流れ(2次の曲線)を取り除いた後の値。説明できた割合(R²)を、当てはまりのよい候補ほど重くして足し、
+// いちばん高い山の周波数を回数にする(範囲の端は選ばない)。合格の基準は作っていないので、いつも参考(ok = false)
+export function sineFit(list, opt = BR) {
+  const none = { ok: false, rough: null, r2: 0, message: "" };
+  if (!list.length || list[0].d.length < 20) return none;
+  const freqs = sineDesign(list[0].d.length, opt), sum = new Array(freqs.length).fill(0);
+  let wsum = 0;
+  for (const c of list) {
+    const total = dot(c.d, c.d);
+    if (!(total > 1e-12)) continue;
+    const r2 = freqs.map((f) => f.q.reduce((s, q) => s + dot(c.d, q) ** 2, 0) / total), w = Math.max(...r2) ** 2;
+    for (let k = 0; k < sum.length; k++) sum[k] += w * r2[k];
+    wsum += w;
+  }
+  let best = -1;
+  for (let k = 1; k < sum.length - 1; k++) if (sum[k] > 0 && sum[k] >= sum[k - 1] && sum[k] >= sum[k + 1] && (best < 0 || sum[k] > sum[best])) best = k;
+  return best < 0 ? none : { ok: false, rough: freqs[best].bpm, r2: sum[best] / wsum, message: "" };
+}
+
 // samples: [{ t(秒), x: [点ごとの横のずれ], y: [縦のずれ], ok: [追えたか], moved, (away, jumped, mostlyLost) }]
-// opt.average を指定すると、返り値の avg に、スペクトルを平均した判定を付ける
+// opt.average を指定すると、返り値の avg に、スペクトルを平均した判定、sine に正弦波フィットを付ける
 export function analyze(samples, opt = BR) {
   const duration = samples.length > 1 ? samples[samples.length - 1].t - samples[0].t : 0;
   const q = { peak: 0, speed: 0, agree: 0, halfA: null, halfB: null, moved: 0, amp: 0, used: 0, tracked: 0, causes: null, unfiltered: false };
-  let avg = null;
+  let avg = null, sine = null;
   // 前半と後半の回数。判定には使わず、参考として表示する
   const halves = (wave) => {
     const half = Math.floor(wave.length / 2);
@@ -223,7 +274,7 @@ export function analyze(samples, opt = BR) {
   // 合格でない時も、波があれば、参考の回数(rough)を付ける
   const fail = (reason, wave = [], reference = false) => {
     if (wave.length) halves(wave);
-    return { ok: false, bpm: null, rough: wave.length ? roughPeak(spectrum(detrend(wave), opt.fs), opt) : null, reason, message: REASONS[reason], quality: q, wave, reference, avg, fs: opt.fs, duration };
+    return { ok: false, bpm: null, rough: wave.length ? roughPeak(spectrum(detrend(wave), opt.fs), opt) : null, reason, message: REASONS[reason], quality: q, wave, reference, avg, sine, fs: opt.fs, duration };
   };
   if (duration < 5) return fail("short");
   const bad = badFrames(samples);
@@ -240,10 +291,10 @@ export function analyze(samples, opt = BR) {
     const raw = candidates(samples, new Uint8Array(samples.length), bins, opt).chans;
     const good = raw.filter((c) => c.q >= opt.qSel).slice(0, opt.topMax), pool = good.length >= opt.minSel ? good : raw.slice(0, opt.minSel);
     q.unfiltered = pool.length > 0;
-    if (opt.average) avg = judgeAverage(raw, bins, duration, q.moved, true, opt);
+    if (opt.average) { avg = judgeAverage(raw, bins, duration, q.moved, true, opt); sine = sineFit(raw, opt); }
     return fail(duration < opt.minSec ? "short" : "moved", pool.length ? combine(pool, bins, opt).wave : [], pool.length > 0);
   }
-  if (opt.average) avg = judgeAverage(chans, bins, duration, q.moved, false, opt);
+  if (opt.average) { avg = judgeAverage(chans, bins, duration, q.moved, false, opt); sine = sineFit(chans, opt); }
   if (sel.length < opt.minSel) {
     // 足りない時も、良い順に使って「参考」の波を作る(回数は出さない)
     const pool = chans.slice(0, opt.minSel);
@@ -263,7 +314,7 @@ export function analyze(samples, opt = BR) {
   if (q.peak < opt.peakMin || q.speed < opt.speedMin) return fail("weak", wave);
   if (q.agree < opt.agreeMin) return fail("agree", wave);
   halves(wave);
-  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, avg, fs: opt.fs, duration };
+  return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, avg, sine, fs: opt.fs, duration };
 }
 
 // タップ(吸うたび)の時刻(秒)から、1分あたりの回数。3回未満、または10秒未満は、出さない

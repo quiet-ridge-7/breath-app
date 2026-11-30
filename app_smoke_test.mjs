@@ -283,13 +283,16 @@ try {
   const notes = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M8b 波形の欄に、点の数、追えた点、はっきりした本数、動いた時間が出る", notes.every((t) => /使った点 \d+ 個 \/ 8割以上追えた点 \d+ 個 \/ 周期のはっきりした動き \d+ 本.*大きく動いた時間 \d+%/.test(t) && !/参考\(灰色\)/.test(t)), JSON.stringify(notes));
   const pyr = [await text("#pyrNeckNote"), await text("#pyrNotchNote")];
-  check("M15 ピラミッドでも、首と胸骨上窩の両方で 15 ± 1 回/分", r.last.neck.pyr.ok && r.last.notch.pyr.ok && Math.abs(r.last.neck.pyr.bpm - 15) <= 1 && Math.abs(r.last.notch.pyr.bpm - 15) <= 1 && pyr.every((t) => /^今の判定: 1[456]\.\d\(判定\)。スペクトル平均: 1[456]\.\d\(判定\)。前半 [\d.]+ \/ 後半 [\d.]+ 回\(参考\)。対象の画素/.test(t)), JSON.stringify([r.last.neck.pyr, r.last.notch.pyr, pyr]));
+  check("M15 ピラミッドでも、首と胸骨上窩の両方で 15 ± 1 回/分", r.last.neck.pyr.ok && r.last.notch.pyr.ok && Math.abs(r.last.neck.pyr.bpm - 15) <= 1 && Math.abs(r.last.notch.pyr.bpm - 15) <= 1 && pyr.every((t) => /^今の判定: 1[456]\.\d\(判定\)。スペクトル平均: 1[456]\.\d\(判定\)。正弦波フィット: .*。前半 [\d.]+ \/ 後半 [\d.]+ 回\(参考\)。対象の画素/.test(t)), JSON.stringify([r.last.neck.pyr, r.last.notch.pyr, pyr]));
   const pyrWaves = await ev(`["pyrNeck","pyrNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M16 ピラミッドの2つの波形も描かれる", pyrWaves.every((n) => n > 500), JSON.stringify(pyrWaves));
   const table = {};
   for (const id of ["cNowWave", "cNowPyr", "cNowPhase", "cAvgWave", "cAvgPyr", "cAvgPhase"]) table[id] = await text("#" + id);
   check("M18 比較の表の6マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\(判定\)\n?上窩 1[456]\.\d\(判定\)$/.test(t)), JSON.stringify(table));
   const specs = await ev(`["specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, green = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 220 && d[i + 1] > 220 && d[i + 2] > 220) white++; if (d[i + 1] > 180 && d[i] < 120 && d[i + 2] < 180) green++; } return [white, green]; })`);
+  const extra = {};
+  for (const id of ["cSineWave", "cSinePyr", "cSinePhase"]) extra[id] = await text("#" + id);
+  check("M22 正弦波フィットの3マスとも、首と上窩が 15 ± 1 回/分(参考)", Object.values(extra).every((t) => /^首 1[456]\.\d\(参考\)\n?上窩 1[456]\.\d\(参考\)$/.test(t)) && /正弦波フィット: 1[456]\.\d\(参考\)。/.test(await text("#waveNeckNote")), JSON.stringify(extra));
   check("M19 スペクトルのグラフに、点とピラミッドの線が描かれる", specs.every(([w, g]) => w > 100 && g > 100), JSON.stringify(specs));
   const phase = [await text("#phaseNeckNote"), await text("#phaseNotchNote")];
   const phaseWaves = await ev(`["phaseNeck","phaseNotch","specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 160 && d[i + 2] > 120 || (id.startsWith("phase") && Math.abs(d[i] - d[i + 2]) > 100)) n++; return n; })`);

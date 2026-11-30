@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, summaryText } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -52,6 +52,12 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   const res = { ok: false, message: "波の周期が、はっきりしません", wave: [1], reference: false, pixels: { used: 40 }, quality: { used: 1, moved: 0, causes: { away: 0 } } };
   const t = [pyramidText(2, null, "区画", 4), pyramidText(60, null, "区画", 4), pyramidText(60, res, "区画", 4)];
   check("M11 位相の欄の文は、単位が区画", /区画が少なすぎます\(2 個\)/.test(t[0]) && /^対象の区画 60 個。/.test(t[1]) && /対象の区画 60 個から、模様の強い 40 個を使用/.test(t[2]), JSON.stringify(t));
+}
+{
+  const result = { ok: true, bpm: 12, wave: [1], quality: {}, sine: { ok: false, rough: 11.4 } };
+  const last = { neck: { result }, notch: { result: { ok: false, rough: null, wave: [], sine: { ok: false, rough: null } } } };
+  const t = [compareText(last, "result", "sine"), summaryText(result)];
+  check("M12 正弦波フィットの表のマスと、まとめの文", t[0] === "首 11.4(参考)\n上窩 測れません" && /正弦波フィット: 11\.4\(参考\)。/.test(t[1]), JSON.stringify(t));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

@@ -49,6 +49,7 @@ export function summaryText(result) {
   const half = (v) => (v == null ? "—" : v.toFixed(1));
   const q = result.quality;
   return "今の判定: " + one(result) + "。" + (result.avg ? "スペクトル平均: " + one(result.avg) + "。" : "")
+    + (result.sine ? "正弦波フィット: " + rateLabel(result.sine) + "。" : "")
     + (q.halfA != null || q.halfB != null ? "前半 " + half(q.halfA) + " / 後半 " + half(q.halfB) + " 回(参考)。" : "");
 }
 
@@ -86,12 +87,13 @@ export function pyramidText(total, result = null, unit = "画素", min = PYR.min
   return summaryText(result) + note + detail;
 }
 
-// 比較の表の1マス(首と上窩の2行)。last: 測定の結果(なければ null)。method: 方法の名前。row: "now"(今の判定)か "avg"(スペクトル平均)
+// 比較の表の1マス(首と上窩の2行)。last: 測定の結果(なければ null)。method: 方法の名前。
+// row: "now"(今の判定)、"avg"(スペクトル平均)、"sine"(正弦波フィット)
 export function compareText(last, method, row) {
   if (!last) return "—";
   return KEYS.map((key) => {
-    const result = last[key]?.[method], r = row === "avg" ? result?.avg : result;
-    // 平均の判定には波がないので、rough の有無だけで決まる
+    const result = last[key]?.[method], r = row === "now" ? result : result?.[row];
+    // 平均の判定と正弦波フィットには波がないので、rough の有無だけで決まる
     return (key === "neck" ? "首 " : "上窩 ") + (result ? rateLabel(r) : "測れません");
   }).join("\n");
 }
