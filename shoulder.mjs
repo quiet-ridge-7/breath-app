@@ -15,6 +15,9 @@ export const SHOULDER = {   // ★ すべて仮の値
   stepCost: 0.8,            // となりの列と高さが違うほど、不利にする
   nearCost: 0.25,           // おおよその位置から離れるほど、不利にする
   maxStep: 10,              // となりの列との、高さの差の上限(画素)
+  bandInnerK: 0.8,          // 肩の領域の横の始まり(あごから、顔の幅の何倍外側か)
+  bandOuterK: 1.5,          // 肩の領域の横の終わり(同じ)
+  bandHalfK: 0.12,          // 肩の領域の高さの半分(線の上下に、顔の高さの何倍)
 };
 export const SIDES = { right: -1, left: 1 };   // 本人の右肩は、カメラの映像では左側(x が小さい側)
 export const SIDE_NAMES = { right: "右", left: "左" };
@@ -90,6 +93,27 @@ export function findSide(mask, gray, box, vw, vh, opt = SHOULDER) {
   // 境目が弱い時は、部品のおおよその線を、そのまま参考にする
   const points = (strong < opt.minStrong ? c.points : fine).map((p) => ({ x: p.x, y: p.y }));
   return { points, sure: !why, why };
+}
+
+// 肩の領域: 見つけた線のうち、横が範囲の中の部分を、上下に広げた帯。点が少ない時は null
+export function bandRegion(side, found, face, opt = SHOULDER) {
+  const out = (found?.points || []).filter((p) => { const d = (SIDES[side] * (p.x - face.chin.x)) / face.fw; return d >= opt.bandInnerK && d <= opt.bandOuterK; });
+  return out.length >= opt.minPoints ? { line: out.map((p) => ({ x: p.x, y: p.y })), half: face.fh * opt.bandHalfK, sure: found.sure } : null;
+}
+
+// 固定中に使う帯を決める。固定していなければ空。固定中は、最初の帯を残す(参考の帯だけの時は、実線の帯が出たら一度だけ入れ替える)
+export function holdBands(fixed, shoulders, locked) {
+  if (!locked) return {};
+  const next = { ...fixed };
+  for (const side of Object.keys(SIDES)) {
+    const now = shoulders?.[side]?.band;
+    if (now && (!next[side] || (!next[side].sure && now.sure))) next[side] = now;
+  }
+  return next;
+}
+
+export function bandText(bands, locked) {
+  return "肩の領域: " + Object.keys(SIDES).map((side) => { const b = bands?.[side]; return SIDE_NAMES[side] + " " + (!b ? "なし" : (locked ? "固定" : "追従") + (b.sure ? "" : "(参考)")); }).join(" / ");
 }
 
 export function shoulderText(shoulders) {

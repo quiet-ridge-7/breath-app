@@ -357,8 +357,17 @@ try {
   await click("measure"); await waitFor(`window.__breath2().measuring`, "測定(肩)", 8000);
   const at1 = (await st()).shoulderAt; await sleep(1500);
   check("H3 測定中は、肩の線を調べない", (await st()).shoulderAt === at1 && /測定中は更新しません/.test(await text("#counts")));
+  check("H6 測定中も、固定した肩の領域は残る", !!(await st()).bands.right && !!(await st()).bands.left && /肩の領域: 右 固定 \/ 左 固定/.test(await text("#counts")), await text("#counts"));
   await click("cancel"); await sleep(600);
-  await setFace(null); await sleep(1500);
+  await waitFor(`window.__breath2().locked && window.__breath2().bands.right && window.__breath2().bands.left`, "固定した領域", 8000);
+  const held = (await st()).bands, beforeAt = (await st()).shoulderAt;
+  await setFace({ cx: 326, top: 73, h: 160, w: 120 }); await sleep(1500);
+  const after = await st();
+  check("H7 固定中に少し動いても、肩の領域は固定したまま(線の調べは続く)", after.locked && JSON.stringify(after.bands) === JSON.stringify(held) && after.shoulderAt > beforeAt, JSON.stringify([after.locked, after.shoulderAt - beforeAt]));
+  const xs = (b) => b.line.map((p) => Math.abs(p.x - 320) / 120);
+  check("H8 肩の領域は、首の外側の決めた範囲で、線の上下の帯(高さの半分 = 顔の高さの 0.12 倍)", ["right", "left"].every((k) => Math.min(...xs(held[k])) >= 0.8 && Math.max(...xs(held[k])) <= 1.5 && Math.abs(held[k].half - 19.2) < 0.01), JSON.stringify([held.right.half, xs(held.right).slice(0, 3)]));
+  await setFace(null); await waitFor(`!window.__breath2().locked`, "固定の解除(肩)", 8000); await sleep(600);
+  check("H9 顔が無くなると、肩の領域も消える", (await st()).bands.right === null && (await st()).bands.left === null && /肩の領域: 右 なし \/ 左 なし/.test(await text("#counts")), await text("#counts"));
   check("H4 顔が無くなると、肩の線は消える", (await st()).shoulders === null && /肩の線: —/.test(await text("#counts")));
   await load("?gum=shoulder&fake=1&seg=real");
   await waitFor(`/肩の部品の準備ができました/.test(document.getElementById("status").textContent)`, "本物の肩の部品の読み込み", 60000);

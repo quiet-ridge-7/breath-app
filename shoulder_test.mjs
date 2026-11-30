@@ -1,5 +1,5 @@
 // shoulder_test.mjs — 肩の線の計算の試験(作り物の画像と、作り物の切り分けの結果)。  実行: node shoulder_test.mjs
-import { personMask, searchBox, coarseLine, findSide, shoulderText, SHOULDER } from "./shoulder.mjs";
+import { personMask, searchBox, coarseLine, findSide, shoulderText, bandRegion, holdBands, bandText, SHOULDER } from "./shoulder.mjs";
 
 const failures = [];
 const check = (name, cond, detail = "") => { console.log((cond ? "OK " : "NG ") + name + (cond ? "" : "  <- " + detail)); if (!cond) failures.push(name); };
@@ -44,6 +44,19 @@ for (const side of ["right", "left"]) {
 {
   const t = shoulderText({ right: { points: [1], sure: true, why: "" }, left: { points: null, why: "肩が、画面の下か外にあるようです" } });
   check("S9 表示の文", t === "肩の線: 右 実線 / 左 なし(肩が、画面の下か外にあるようです)" && shoulderText(null) === "肩の線: —" && /右 点線\(境目/.test(shoulderText({ right: { points: [1], sure: false, why: "境目がはっきりしません" }, left: null })), t);
+}
+for (const side of ["right", "left"]) {
+  const box = side === "right" ? right : left, found = findSide(makeMask(), makeGray(box), box, VW, VH), b = bandRegion(side, found, face);
+  const d = b.line.map((p) => Math.abs(p.x - 320) / 120);
+  check("S10 " + side + ": 肩の領域は、顔の幅の 0.8〜1.5 倍外側の線を、顔の高さの 0.12 倍ずつ広げた帯", b && Math.min(...d) >= 0.8 && Math.max(...d) <= 1.5 && Math.min(...d) < 0.85 && Math.max(...d) > 1.45 && b.half === 18 && b.sure === found.sure && worst(b.line) <= 3, JSON.stringify([Math.min(...d), Math.max(...d), b?.half]));
+}
+check("S11 線がない時、範囲に点が足りない時は、領域なし", bandRegion("right", { points: null }, face) === null && bandRegion("right", null, face) === null && bandRegion("right", { points: [{ x: 240, y: 270 }], sure: true }, face) === null);
+{
+  const weak = { sure: false, id: 1 }, strong = { sure: true, id: 2 }, other = { sure: true, id: 3 };
+  const of = (b) => ({ right: { band: b }, left: null });
+  const a = holdBands({}, of(weak), true), b = holdBands(a, of(strong), true), c = holdBands(b, of(other), true), d = holdBands(c, null, true), e = holdBands(d, of(other), false);
+  check("S12 固定中は最初の帯を残す(参考は実線に一度だけ入れ替え)。解除で消える", a.right.id === 1 && b.right.id === 2 && c.right.id === 2 && d.right.id === 2 && !e.right, JSON.stringify([a, b, c, d, e]));
+  check("S13 領域の表示の文", bandText({ right: strong, left: null }, true) === "肩の領域: 右 固定 / 左 なし" && bandText({ right: weak, left: weak }, false) === "肩の領域: 右 追従(参考) / 左 追従(参考)");
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);
