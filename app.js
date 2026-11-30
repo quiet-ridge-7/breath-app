@@ -1,20 +1,23 @@
-// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / measure / breath / pyramid / phase。
+// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / shoulder / measure / breath / pyramid / phase。
 import { createFaceLandmarker } from "./face_setup.mjs";
+import { createSelfieSegmenter } from "./segment_setup.mjs";
+import { SIDES, searchBox, personMask, findSide, shoulderText } from "./shoulder.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
-import { FACE, NAMES, LOCK, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText } from "./measure.mjs";
 
-export const VERSION = "M1-10";
+export const VERSION = "M1-11";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
+const SHOULDER_MS = 250;   // 肩の線を調べる間隔(準備中と測定中は、調べない)
 const SKIN_POINTS = [151, 50, 280], PATCH = 10;   // 肌の色の見本を取る顔の点(額と、左右の頬)と、見本の大きさ
 const COLORS = { strong: "#3ddc84", mid: "#ffd54f", weak: "#e57cff", lost: "#ff5252" };
 const FRAMES = { neck: { color: "#4da3ff", label: "首", dash: false }, notch: { color: "#ffab40", label: "胸骨上窩", dash: false }, wide: { color: "#4da3ff", label: "全体", dash: true } };
@@ -26,11 +29,11 @@ const small = document.createElement("canvas"), sctx = small.getContext("2d", { 
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
 patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています" };
+const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0 };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
-const showStatus = () => { $("status").textContent = state.camera + " / " + state.modelText; };
+const showStatus = () => { $("status").textContent = state.camera + " / " + state.modelText + " / " + state.segText; };
 const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
 async function startCamera() {
@@ -57,6 +60,38 @@ async function loadModel() {
     state.modelText = "顔の部品の準備ができました";
   } catch (e) { console.error(e); state.modelText = "顔の部品の準備に失敗しました"; }
   showStatus();
+}
+
+// 人と背景を切り分ける部品。顔の部品の後に読み込む(同時に読み込まない)
+async function loadSegmenter() {
+  try {
+    const skip = window.__FACE_FAKE__ && PARAMS.get("seg") !== "real";   // 試験用: 作り物の顔の時は、指定がなければ使わない
+    state.segment = window.__SEG_FAKE__ || (skip ? () => null : await createSelfieSegmenter());
+    state.segText = "肩の部品の準備ができました";
+  } catch (e) { console.error(e); state.segText = "肩の部品の準備に失敗しました"; }
+  showStatus();
+}
+
+// 肩の線を調べる。部品でおおよその位置を決め、明るさの境目で合わせる
+function updateShoulders(now) {
+  state.shoulderAt = now;
+  const vw = overlay.width, vh = overlay.height, face = !state.wide && state.face ? faceFrame(state.face, vw, vh) : null;
+  const mask = face && state.segment ? state.segment(video, now) : null;
+  if (!mask) { state.shoulders = null; return; }
+  const person = personMask(mask, { x: face.chin.x - (face.ux * face.fh) / 2, y: face.chin.y - (face.uy * face.fh) / 2 }, vw, vh);
+  state.shoulders = Object.fromEntries(Object.keys(SIDES).map((side) => {
+    const box = searchBox(face, side, vw, vh);
+    return [side, box ? findSide(person, grab(box), box, vw, vh) : null];
+  }));
+}
+
+function drawShoulders(k) {
+  for (const s of Object.values(state.shoulders || {})) {
+    if (!s?.points) continue;
+    octx.strokeStyle = "#b2ff59"; octx.lineWidth = 3 * k; octx.setLineDash(s.sure ? [] : [7 * k, 6 * k]); octx.beginPath();
+    s.points.forEach((p, i) => (i ? octx.lineTo(p.x, p.y) : octx.moveTo(p.x, p.y)));
+    octx.stroke(); octx.setLineDash([]);
+  }
 }
 
 function ensureSize() {
@@ -191,7 +226,8 @@ function render() {
     lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—"));
   }
   drawCollar(k);
-  if (!state.wide) lines.push(collarText(state.collar));
+  drawShoulders(k);
+  if (!state.wide) lines.push(collarText(state.collar), shoulderText(state.shoulders) + (state.measure || state.prep ? "(測定中は更新しません)" : ""));
   if (state.face) {
     octx.fillStyle = "#fff";
     for (const i of Object.values(FACE)) { octx.beginPath(); octx.arc(state.face[i].x * overlay.width, state.face[i].y * overlay.height, 3.5 * k, 0, 2 * Math.PI); octx.fill(); }
@@ -414,6 +450,7 @@ function onFrame(now) {
     else { sel.tracker.update(grab(sel.cut)); sel.points = sel.tracker.positions(); }
   }
   if (now - state.collarAt >= COLLAR_MS) updateCollar(now);
+  if (!state.prep && now - state.shoulderAt >= SHOULDER_MS) updateShoulders(now);
   render();
 }
 
@@ -437,7 +474,7 @@ $("pause").addEventListener("click", () => {
 const showThreshold = () => { $("threshold").textContent = "強さの下限: " + state.minScore.toFixed(2) + "(最初は " + DEFAULT_MIN_SCORE.toFixed(2) + ")"; };
 $("slider").addEventListener("input", () => { state.minScore = minScoreFromSlider(Number($("slider").value)); showThreshold(); reselectAll(); render(); });
 $("wide").addEventListener("change", () => {
-  state.wide = $("wide").checked; state.areas = {}; state.sels = {}; state.lock = newLock(); state.collar = null;
+  state.wide = $("wide").checked; state.areas = {}; state.sels = {}; state.lock = newLock(); state.collar = null; state.shoulders = null;
   if (state.face) { placeAreas(false); reselectAll(); }
   render();
 });
@@ -446,6 +483,7 @@ window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure,
   preparing: !!state.prep,
+  segReady: !!state.segment, shoulderAt: state.shoulderAt, shoulders: state.shoulders && JSON.parse(JSON.stringify(state.shoulders)),
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
   last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, rough: state.last[k].result?.rough ?? null, sine: state.last[k].result?.sine?.rough ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
@@ -469,4 +507,4 @@ $("version").textContent = "版: " + VERSION;
 showStatus();
 schedule();
 startCamera();
-loadModel();
+loadModel().then(loadSegmenter);

@@ -28,6 +28,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .frame { height: 10px; border: 2px solid var(--blue); }
 .frame.notch { border-color: #ffab40; }
 .line { height: 3px; background: #00e5ff; vertical-align: middle; }
+.line.shoulder { background: #b2ff59; }
 [hidden] { display: none !important; }
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
 #measureNote { min-height: 1.4em; }

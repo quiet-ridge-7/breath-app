@@ -13,7 +13,7 @@ export const MIN_POINTS = 10;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // 顔の点(0〜1 の座標)から、あごの位置、顔の「下」の向き、顔の高さと幅(画素)
-function faceFrame(lm, vw, vh) {
+export function faceFrame(lm, vw, vh) {
   const need = Object.values(FACE);
   if (!lm || need.some((i) => !lm[i])) return null;
   const P = (i) => ({ x: lm[i].x * vw, y: lm[i].y * vh });

@@ -82,6 +82,10 @@ try {
       const draw = () => { const dy = 0.8 * Math.sin((2 * Math.PI * performance.now()) / 4000); x.drawImage(skin, 0, dy - 10); x.save(); x.beginPath(); x.moveTo(0, 189 + dy); x.lineTo(320, 285 + dy); x.lineTo(640, 189 + dy); x.lineTo(640, 480); x.lineTo(0, 480); x.clip(); x.drawImage(cloth, 0, dy - 10); x.restore(); };
       draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (/gum=(collar|beige|gray|plain)/.test(location.search)) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const kind = /gum=(\\w+)/.exec(location.search)[1]; x.fillStyle = kind === "gray" || kind === "plain" ? "#b4b4b4" : "rgb(200,150,125)"; x.fillRect(0, 0, 640, 480); if (kind === "gray" || kind === "plain") { x.fillStyle = "rgb(200,150,125)"; x.fillRect(220, 20, 200, 185); } if (kind !== "plain") { x.fillStyle = kind === "beige" ? "rgb(165,125,105)" : kind === "gray" ? "#3c3c3c" : "rgb(50,60,90)"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    // 肩の線の試験: 明るい背景、肌の顔と首、暗い服(肩はなだらかに下がる)
+    window.__truth = (x) => 300 + Math.max(0, Math.abs(x - 320) - 60) * 0.35;
+    if (location.search.includes("gum=shoulder")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { x.fillStyle = "#d2ccc4"; x.fillRect(0, 0, 640, 480); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.beginPath(); x.moveTo(0, window.__truth(0)); for (let i = 0; i <= 640; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    if (location.search.includes("seg=fake")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) + 5 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -336,6 +340,35 @@ try {
   await setFace(null);   // 準備の途中で顔が見えなくなる(約1秒で、固定が解除される)
   await waitFor(`!window.__breath2().preparing`, "準備の終わり", 8000); await sleep(300);
   check("R4 準備の終わりに枠が固定されていなければ、開始しないで理由を出す", !(await st()).measuring && !(await st()).preparing && /固定されていなかった/.test(await text("#measureNote")), await text("#measureNote"));
+
+  // ---- 肩の線 ----
+  {
+  await load("?gum=shoulder&fake=1&seg=fake&prep=1&sec=10");
+  await waitFor(`window.__breath2().model && window.__breath2().segReady && document.getElementById("video").videoWidth > 0`, "準備(肩)");
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`window.__breath2().shoulders?.left?.points && window.__breath2().shoulders?.right?.points`, "肩の線", 10000);
+  await sleep(600);
+  const found = (await st()).shoulders, truth = (x) => 300 + Math.max(0, Math.abs(x - 320) - 60) * 0.35;
+  const off = ["right", "left"].map((k) => Math.max(...found[k].points.map((p) => Math.abs(p.y - truth(p.x)))));
+  check("H1 左右の肩の線が出る(境目とのずれ 4 画素以内、実線)", off.every((v) => v <= 4) && found.right.sure && found.left.sure && found.right.points.every((p) => p.x < 320) && found.left.points.every((p) => p.x > 320), JSON.stringify([off, found.right.why, found.left.why]));
+  const lime = await ev(`(() => { const c = document.getElementById("overlay"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })()`);
+  check("H2 線が画面に描かれ、「肩の線: 右 実線 / 左 実線」と出る", lime > 300 && /肩の線: 右 実線 \/ 左 実線/.test(await text("#counts")), lime + " " + (await text("#counts")));
+  await waitFor(`!document.getElementById("measure").disabled`, "固定(肩)", 8000);
+  await click("measure"); await waitFor(`window.__breath2().measuring`, "測定(肩)", 8000);
+  const at1 = (await st()).shoulderAt; await sleep(1500);
+  check("H3 測定中は、肩の線を調べない", (await st()).shoulderAt === at1 && /測定中は更新しません/.test(await text("#counts")));
+  await click("cancel"); await sleep(600);
+  await setFace(null); await sleep(1500);
+  check("H4 顔が無くなると、肩の線は消える", (await st()).shoulders === null && /肩の線: —/.test(await text("#counts")));
+  await load("?gum=shoulder&fake=1&seg=real");
+  await waitFor(`/肩の部品の準備ができました/.test(document.getElementById("status").textContent)`, "本物の肩の部品の読み込み", 60000);
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`!!window.__breath2().shoulders`, "本物の肩の部品の結果", 20000);
+  await sleep(1000);
+  check("H5 本物の切り分けの部品が読み込めて、動き、結果が表示される", /肩の線: 右 .+ \/ 左 .+/.test(await text("#counts")), await text("#counts"));
+  console.log("   (参考: 描いた絵に対する本物の部品の結果) " + (await text("#counts")).split("\n").pop());
+
+  }
 
   await load("?gum=deny&fake=1");
   check("R5 指定しなければ、測定は30秒", /測定開始\(30秒\)/.test(await text("#measure")), await text("#measure"));
