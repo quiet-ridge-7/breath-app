@@ -18,6 +18,8 @@ export const SHOULDER = {   // ★ すべて仮の値
   bandInnerK: 0.8,          // 肩の領域の横の始まり(あごから、顔の幅の何倍外側か)
   bandOuterK: 1.5,          // 肩の領域の横の終わり(同じ)
   bandHalfK: 0.12,          // 肩の領域の高さの半分(線の上下に、顔の高さの何倍)
+  armSlope: 1,              // 外へ向かって、これより急に下がる所からは、腕とみなす(1 = 45 度)
+  armSpanK: 0.15,           // 傾きを調べる横の長さ(顔の幅の何倍)。短いと、線の細かい揺れで切れる
 };
 export const SIDES = { right: -1, left: 1 };   // 本人の右肩は、カメラの映像では左側(x が小さい側)
 export const SIDE_NAMES = { right: "右", left: "左" };
@@ -95,10 +97,26 @@ export function findSide(mask, gray, box, vw, vh, opt = SHOULDER) {
   return { points, sure: !why, why };
 }
 
-// 肩の領域: 見つけた線のうち、横が範囲の中の部分を、上下に広げた帯。点が少ない時は null
+// 点が、あごから外側へ、顔の幅の何倍の所にあるか
+const distance = (side, face) => (p) => (SIDES[side] * (p.x - face.chin.x)) / face.fw;
+
+// 内側から外へ線をたどり、急に下がり始める点より後(腕の部分)を除く。points は内側から外への順
+export function cutArm(points, face, opt = SHOULDER) {
+  const span = face.fw * opt.armSpanK;
+  for (let i = 0, j = 0; i < points.length; i++) {
+    while (j < points.length && Math.abs(points[j].x - points[i].x) < span) j++;
+    if (j >= points.length) break;
+    if ((points[j].y - points[i].y) / Math.abs(points[j].x - points[i].x) > opt.armSlope) return points.slice(0, i + 1);
+  }
+  return points;
+}
+
+// 肩の領域: 見つけた線のうち、横が範囲の中で、腕より内側の部分を、上下に広げた帯。点が少ない時は null
 export function bandRegion(side, found, face, opt = SHOULDER) {
-  const out = (found?.points || []).filter((p) => { const d = (SIDES[side] * (p.x - face.chin.x)) / face.fw; return d >= opt.bandInnerK && d <= opt.bandOuterK; });
-  return out.length >= opt.minPoints ? { line: out.map((p) => ({ x: p.x, y: p.y })), half: face.fh * opt.bandHalfK, sure: found.sure } : null;
+  const out = distance(side, face), inRange = (found?.points || []).filter((p) => out(p) >= opt.bandInnerK).sort((a, b) => out(a) - out(b));
+  // 腕の始まりは、範囲の外側の端の少し先まで見て決める(端の近くの腕も、除けるように)
+  const shoulder = cutArm(inRange, face, opt).filter((p) => out(p) <= opt.bandOuterK).sort((a, b) => a.x - b.x);
+  return shoulder.length >= opt.minPoints ? { line: shoulder.map((p) => ({ x: p.x, y: p.y })), half: face.fh * opt.bandHalfK, sure: found.sure } : null;
 }
 
 // 固定中に使う帯を決める。固定していなければ空。固定中は、最初の帯を残す(参考の帯だけの時は、実線の帯が出たら一度だけ入れ替える)

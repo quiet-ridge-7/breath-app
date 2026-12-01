@@ -1,5 +1,5 @@
 // shoulder_test.mjs — 肩の線の計算の試験(作り物の画像と、作り物の切り分けの結果)。  実行: node shoulder_test.mjs
-import { personMask, searchBox, coarseLine, findSide, shoulderText, bandRegion, holdBands, bandText, SHOULDER } from "./shoulder.mjs";
+import { personMask, searchBox, coarseLine, findSide, shoulderText, bandRegion, holdBands, bandText, cutArm, SHOULDER } from "./shoulder.mjs";
 
 const failures = [];
 const check = (name, cond, detail = "") => { console.log((cond ? "OK " : "NG ") + name + (cond ? "" : "  <- " + detail)); if (!cond) failures.push(name); };
@@ -57,6 +57,22 @@ check("S11 線がない時、範囲に点が足りない時は、領域なし", 
   const a = holdBands({}, of(weak), true), b = holdBands(a, of(strong), true), c = holdBands(b, of(other), true), d = holdBands(c, null, true), e = holdBands(d, of(other), false);
   check("S12 固定中は最初の帯を残す(参考は実線に一度だけ入れ替え)。解除で消える", a.right.id === 1 && b.right.id === 2 && c.right.id === 2 && d.right.id === 2 && !e.right, JSON.stringify([a, b, c, d, e]));
   check("S13 領域の表示の文", bandText({ right: strong, left: null }, true) === "肩の領域: 右 固定 / 左 なし" && bandText({ right: weak, left: weak }, false) === "肩の領域: 右 追従(参考) / 左 追従(参考)");
+}
+{
+  // 肩はゆるい傾き(0.35)。corner(顔の幅の何倍)より外は、腕(傾き slope)
+  const make = (side, corner, slope = 2.2, jitter = 0) => {
+    const dir = side === "right" ? -1 : 1, points = [];
+    for (let d = 0.62; d <= 1.8; d += 4 / 120) points.push({ x: 320 + dir * d * 120, y: 260 + 0.35 * Math.min(d, corner) * 120 + slope * Math.max(0, d - corner) * 120 + (points.length % 2 ? jitter : -jitter) });
+    return { points: dir < 0 ? points.reverse() : points, sure: true };
+  };
+  const reach = (b) => (b ? Math.max(...b.line.map((p) => Math.abs(p.x - 320) / 120)) : 0);
+  for (const side of ["right", "left"]) {
+    const arm = bandRegion(side, make(side, 1.15), face), flat = bandRegion(side, make(side, 9), face), edge = bandRegion(side, make(side, 1.4), face);
+    check("S14 " + side + ": 腕に変わる所(1.15倍、1.4倍)で帯が終わる。ゆるい肩だけなら、1.5倍まで", reach(arm) > 1.0 && reach(arm) <= 1.2 && reach(edge) > 1.25 && reach(edge) <= 1.45 && reach(flat) > 1.45, JSON.stringify([reach(arm), reach(edge), reach(flat)]));
+    check("S15 " + side + ": 線の細かい揺れ(±2画素)では切れない。外へ上がる急な所は切らない", reach(bandRegion(side, make(side, 9, 2.2, 2), face)) > 1.45 && reach(bandRegion(side, make(side, 1.2, -2), face)) > 1.45);
+    check("S16 " + side + ": 内側の端からすぐ腕の時は、帯を出さない", bandRegion(side, make(side, 0.8), face) === null);
+  }
+  check("S17 腕がない線は、そのまま", cutArm([{ x: 1, y: 1 }, { x: 50, y: 10 }], face).length === 2);
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);
