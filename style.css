@@ -50,7 +50,8 @@ h2.wave.shoulder { color: #b2ff59; }
 #compare td { white-space: pre-line; font-weight: bold; }
 #compare .spec { margin: 4px 0 2px; font-size: 12px; color: var(--blue); }
 #compare .spec.notch { color: #ffab40; }
-#specNeck, #specNotch { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+#compare .spec.shoulder { color: #b2ff59; }
+#specNeck, #specNotch, #specRight, #specLeft { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .check { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }

@@ -297,6 +297,8 @@ try {
   const extra = {};
   for (const id of ["cSineWave", "cSinePyr", "cSinePhase"]) extra[id] = await text("#" + id);
   check("M22 正弦波フィットの3マスとも、首と上窩が 15 ± 1 回/分(参考)", Object.values(extra).every((t) => /^首 1[456]\.\d\(参考\)\n?上窩 1[456]\.\d\(参考\)$/.test(t)) && /正弦波フィット: 1[456]\.\d\(参考\)。/.test(await text("#waveNeckNote")), JSON.stringify(extra));
+  const neckLabels = (await st()).specLabels;
+  check("M23 首と胸骨上窩のグラフに、3つの方法の山の数値が出る", ["neck", "notch"].every((k) => neckLabels[k]?.length === 3 && /^点 1[456]\.\d回\/分/.test(neckLabels[k][0]) && /^ピラミッド 1[456]\.\d回\/分/.test(neckLabels[k][1]) && /^位相 1[456]\.\d回\/分/.test(neckLabels[k][2])), JSON.stringify(neckLabels));
   check("M19 スペクトルのグラフに、点とピラミッドの線が描かれる", specs.every(([w, g]) => w > 100 && g > 100), JSON.stringify(specs));
   const phase = [await text("#phaseNeckNote"), await text("#phaseNotchNote")];
   const phaseWaves = await ev(`["phaseNeck","phaseNotch","specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 160 && d[i + 2] > 120 || (id.startsWith("phase") && Math.abs(d[i] - d[i + 2]) > 100)) n++; return n; })`);
@@ -394,6 +396,10 @@ try {
     check("H11 比較の表の「肩の線」の列と、波形の欄に出る", /^右 1[456]\.\d\(判定\)\n?左 1[456]\.\d\(判定\)$/.test(cells[0]) && /右 1[456]\.\d/.test(cells[1]) && /右 1[456]\.\d\(参考\)/.test(cells[2]) && /使った列 \d+ 列/.test(await text("#shRightNote")) && /使った列 \d+ 列/.test(await text("#shLeftNote")), JSON.stringify(cells));
     const drawn = await ev(`["shRight","shLeft"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })`);
     check("H12 左右の肩の波形が描かれる", drawn.every((n) => n > 300), JSON.stringify(drawn));
+    const labels = (await st()).specLabels;
+    check("H13 右肩と左肩の周波数のグラフに、山の数値(回/分と Hz)が出る", ["right", "left"].every((k) => labels[k]?.length === 1 && /^肩 1[456]\.\d回\/分\(0\.2[3-7] Hz\)$/.test(labels[k][0])), JSON.stringify(labels));
+    const specs2 = await ev(`["specRight","specLeft"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })`);
+    check("H14 右肩と左肩のグラフに、黄緑の線が描かれる", specs2.every((n) => n > 300), JSON.stringify(specs2));
   }
 
   await load("?gum=deny&fake=1");

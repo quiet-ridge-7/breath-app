@@ -65,11 +65,15 @@
             <tr><th>正弦波フィット</th><td id="cSineWave"></td><td id="cSinePyr"></td><td id="cSinePhase"></td><td id="cSineSh"></td></tr>
           </tbody>
         </table>
-        <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。肩の線のグラフはありません。</p>
+        <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数で、▼ の数値(回/分と Hz)がいちばん高い山です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。黄緑 = 肩の線。</p>
         <p class="spec neck">首</p>
-        <canvas id="specNeck" width="600" height="150"></canvas>
+        <canvas id="specNeck" width="600" height="200"></canvas>
         <p class="spec notch">胸骨上窩</p>
-        <canvas id="specNotch" width="600" height="150"></canvas>
+        <canvas id="specNotch" width="600" height="200"></canvas>
+        <p class="spec shoulder">右肩</p>
+        <canvas id="specRight" width="600" height="160"></canvas>
+        <p class="spec shoulder">左肩</p>
+        <canvas id="specLeft" width="600" height="160"></canvas>
       </div>
       <div id="skin" class="cards">
         <div class="card neck"><span>首の肌</span><b id="skinNeck">—</b><small id="skinNeckNote"></small></div>

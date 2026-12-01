@@ -101,6 +101,12 @@ export function shoulderWaveText(count, result = null) {
   return summaryText(result) + note + "使った列 " + count + " 列 / 8割以上追えた列 " + q.tracked + " 列 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
 }
 
+// スペクトルのグラフの山の数値。avg: 平均の判定の結果。山がなければ ""
+export function peakLabel(name, avg) {
+  if (!avg || avg.rough == null) return "";
+  return name + " " + avg.rough.toFixed(1) + "回/分(" + (avg.rough / 60).toFixed(2) + " Hz)" + (avg.ok ? "" : " 参考");
+}
+
 // 比較の表の「肩の線」の1マス(右と左の2行)
 export function compareShoulder(last, row) {
   if (!last) return "—";
