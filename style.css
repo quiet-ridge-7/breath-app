@@ -36,7 +36,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 #pause { margin-top: 4px; }
 h2.wave { margin: 10px 0 4px; font-size: 14px; color: var(--blue); }
 h2.wave.notch { color: #ffab40; }
-#waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+h2.wave.shoulder { color: #b2ff59; }
+#waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .card { padding: 4px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
 .card.notch { border-color: #ffab40; }
 .card span { display: block; font-size: 12px; }

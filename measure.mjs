@@ -1,6 +1,8 @@
 // measure.mjs — 呼吸の測定(M1)の、画面を使わない部分。回数の計算は breath.mjs。
 import { BR } from "./breath.mjs";
 import { PYR } from "./pyramid.mjs";
+import { SIDE_NAMES } from "./shoulder.mjs";
+import { SH_TRACK } from "./shoulder_track.mjs";
 export const MEASURE = {      // ★ すべて仮の値
   seconds: 30,
   prepare: 5,                 // ボタンを押してから、測り始めるまでの準備の秒数(この間は、計算に使わない)
@@ -85,6 +87,27 @@ export function pyramidText(total, result = null, unit = "画素", min = PYR.min
   const note = !result.wave.length ? "波を作れません: " + (unit === "画素" ? "明るさ" : "位相") + "の変化が見つからないか、時間が足りません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間で顔がずれていたため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした変化が足りません。呼吸ではないかもしれません。") : "";
   return summaryText(result) + note + detail;
+}
+
+// 肩の線の波形の欄の説明。count: 追う列の数(測定していなければ null。帯がなければ 0)、result: 結果(まだなら null)
+export function shoulderWaveText(count, result = null) {
+  if (count === null) return "測定していません";
+  if (count < SH_TRACK.minColumns) return "波を作れません: 肩の領域がないか、境目のはっきりした列が少なすぎます(" + count + " 列)";
+  if (!result) return "追う列 " + count + " 列。波形は、測定の終わりに計算します";
+  const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
+  const note = !result.wave.length ? "波を作れません: 境目の動きが見つからないか、追えた列がありません。"
+    : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") : "";
+  const causes = q.causes ? "(コマの割合: 顔のずれ " + pct(q.causes.away) + " / 列の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) + ")" : "";
+  return summaryText(result) + note + "使った列 " + count + " 列 / 8割以上追えた列 " + q.tracked + " 列 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+}
+
+// 比較の表の「肩の線」の1マス(右と左の2行)
+export function compareShoulder(last, row) {
+  if (!last) return "—";
+  return Object.keys(SIDE_NAMES).map((side) => {
+    const result = last.shoulders?.[side], r = row === "now" ? result : result?.[row];
+    return SIDE_NAMES[side] + " " + (result ? rateLabel(r) : "測れません");
+  }).join("\n");
 }
 
 // 比較の表の1マス(首と上窩の2行)。last: 測定の結果(なければ null)。method: 方法の名前。

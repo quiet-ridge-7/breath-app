@@ -39,6 +39,12 @@
       <h2 class="wave notch">胸骨上窩の波形(位相)</h2>
       <p id="phaseNotchNote" class="note"></p>
       <canvas id="phaseNotch" width="900" height="130"></canvas>
+      <h2 class="wave shoulder">右肩の波形(肩の線)</h2>
+      <p id="shRightNote" class="note"></p>
+      <canvas id="shRight" width="900" height="130"></canvas>
+      <h2 class="wave shoulder">左肩の波形(肩の線)</h2>
+      <p id="shLeftNote" class="note"></p>
+      <canvas id="shLeft" width="900" height="130"></canvas>
     </section>
     <section class="right">
       <p id="guide" aria-live="polite">カメラを準備しています</p>
@@ -52,14 +58,14 @@
       <div id="compare" class="panel">
         <p class="head">方法の比較(回/分。測定の後に出ます)</p>
         <table>
-          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th></tr></thead>
+          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th><th>肩の線</th></tr></thead>
           <tbody>
-            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td><td id="cNowPhase"></td></tr>
-            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td><td id="cAvgPhase"></td></tr>
-            <tr><th>正弦波フィット</th><td id="cSineWave"></td><td id="cSinePyr"></td><td id="cSinePhase"></td></tr>
+            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td><td id="cNowPhase"></td><td id="cNowSh"></td></tr>
+            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td><td id="cAvgPhase"></td><td id="cAvgSh"></td></tr>
+            <tr><th>正弦波フィット</th><td id="cSineWave"></td><td id="cSinePyr"></td><td id="cSinePhase"></td><td id="cSineSh"></td></tr>
           </tbody>
         </table>
-        <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。</p>
+        <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。肩の線のグラフはありません。</p>
         <p class="spec neck">首</p>
         <canvas id="specNeck" width="600" height="150"></canvas>
         <p class="spec notch">胸骨上窩</p>
@@ -96,7 +102,7 @@
         <li>弱くしすぎると、映像のざらつきも点になります。</li>
         <li>水色の線は、上が肌の色で、下がそうでない境目です。<b>点線</b>は条件に合わない参考の線で、間違っていることがあります。</li>
         <li>右の「首の肌」「胸骨上窩の肌」は、枠の中で、襟の線より上にある面積の割合です(色は使いません)。</li>
-        <li><b>黄緑の線</b>は肩の上の線です。点線は参考です。肩が映るように、少し離れて座ります。測定中は更新しません。線のまわりの<b>黄緑の帯</b>が肩の領域で、枠が固定されると一緒に固定されます(表示だけ)。</li>
+        <li><b>黄緑の線</b>は肩の上の線です。点線は参考です。肩が映るように、少し離れて座ります。測定中は更新しません。線のまわりの<b>黄緑の帯</b>が肩の領域で、枠が固定されると一緒に固定されます。測定では、帯の中の境目の上下の動きからも回数を出します。</li>
       </ul>
     </section>
   </main>

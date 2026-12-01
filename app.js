@@ -1,4 +1,4 @@
-// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / shoulder / measure / breath / pyramid / phase。
+// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / shoulder / measure / breath / pyramid / phase / shoulder_track。
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { createSelfieSegmenter } from "./segment_setup.mjs";
 import { SIDES, SIDE_NAMES, searchBox, personMask, findSide, shoulderText, bandRegion, holdBands, bandText } from "./shoulder.mjs";
@@ -7,10 +7,11 @@ import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, 
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
+import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
-import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText } from "./measure.mjs";
+import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder } from "./measure.mjs";
 
-export const VERSION = "M1-13";
+export const VERSION = "M1-14";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -281,6 +282,7 @@ function showSkin() {
 const canMeasure = () => !state.measure && !state.prep && state.lock.locked && !state.paused && !state.wide;
 const enableControls = () => { $("slider").disabled = false; $("wide").disabled = false; $("pause").disabled = false; };
 const clearWaves = () => {
+  for (const side of Object.keys(SIDES)) showShoulder(side, null);
   for (const key of KEYS) {
     for (const kind of KINDS) { drawWave(key, null, kind); showWaveNote(key, kind === "wave" ? waveText(null) : IMAGE_METHODS[kind].text(null, null), kind); }
     drawSpectrum(key);
@@ -313,15 +315,23 @@ const REFERENCE_COLOR = "#a0a0a0";
 
 // result: analyze の結果(なければ、目盛りだけ)。参考の波は、灰色
 function drawWave(key, result, kind = "wave") {
+  drawCanvas($(waveId(key, kind)), result, FRAMES[key].color);
+}
+
+// 肩の線の波形の欄の名前
+const SH_ID = { right: "shRight", left: "shLeft" }, SH_COLOR = "#b2ff59";
+const showShoulder = (side, count, result = null) => { drawCanvas($(SH_ID[side]), result, SH_COLOR); setText(SH_ID[side] + "Note", shoulderWaveText(count, result)); };
+
+function drawCanvas(c, result, color) {
   const wave = result?.wave, fs = result?.fs || 10;
-  const c = $(waveId(key, kind)), g = c.getContext("2d"), W = c.width, H = c.height;
+  const g = c.getContext("2d"), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
   g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "13px sans-serif"; g.lineWidth = 1;
   for (let s = 0; s <= REC_SEC; s += 10) { const x = (s / REC_SEC) * (W - 1); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.fillText(s + "秒", Math.min(W - 30, x + 3), H - 5); }
   if (!wave?.length) return;
   const sorted = wave.map(Math.abs).sort((a, b) => a - b), scale = sorted[Math.floor(sorted.length * 0.98)] || 1;
   if (result.reference) { g.fillStyle = REFERENCE_COLOR; g.fillText("参考", 6, 15); }
-  g.strokeStyle = result.reference ? REFERENCE_COLOR : FRAMES[key].color; g.lineWidth = 2.5; g.beginPath();
+  g.strokeStyle = result.reference ? REFERENCE_COLOR : color; g.lineWidth = 2.5; g.beginPath();
   wave.forEach((v, i) => { const x = (i / fs / REC_SEC) * (W - 1), y = H / 2 - Math.max(-1.2, Math.min(1.2, v / scale)) * (H * 0.36); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
   g.stroke();
 }
@@ -349,6 +359,7 @@ function drawSpectrum(key) {
 }
 
 function showCompare() {
+  for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"], ["sine", "cSine"]]) setText(name + "Sh", compareShoulder(state.last, row));
   for (const method of METHODS) for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"], ["sine", "cSine"]]) setText(name + method.id, compareText(state.last, method.result, row));
 }
 
@@ -381,11 +392,18 @@ function startMeasure() {
     drawWave(key, null); showWaveNote(key, waveText(boxes[key].count));
     for (const [kind, method] of Object.entries(IMAGE_METHODS)) { drawWave(key, null, kind); showWaveNote(key, method.text(boxes[key][kind].total, null), kind); }
   }
-  if (!KEYS.some((k) => boxes[k].usable || Object.keys(IMAGE_METHODS).some((kind) => boxes[k][kind].usable))) {
+  // 肩の領域(固定した帯)の、境目の上下の動きも追う
+  const shoulders = Object.fromEntries(Object.keys(SIDES).map((side) => {
+    const band = shownBand(side), cut = bandBox(band, overlay.width, overlay.height);
+    const tracker = cut ? createShoulderTracker(band, cut, grab(cut)) : null;
+    return [side, { cut, tracker, count: tracker?.count || 0, usable: !!tracker?.usable, samples: [] }];
+  }));
+  for (const [side, s] of Object.entries(shoulders)) showShoulder(side, s.count);
+  if (!KEYS.some((k) => boxes[k].usable || Object.keys(IMAGE_METHODS).some((kind) => boxes[k][kind].usable)) && !Object.values(shoulders).some((s) => s.usable)) {
     setText("measureNote", "襟の線より上の点が少なくて、測れません(首 " + boxes.neck.count + " 個、胸骨上窩 " + boxes.notch.count + " 個)。つまみを右へ動かすか、光を当ててください");
     state.sels = {}; return;
   }
-  state.measure = { boxes, t0: null, shownAt: 0, turn: 0, warning, lastFrame: performance.now() };
+  state.measure = { boxes, shoulders, t0: null, shownAt: 0, turn: 0, warning, lastFrame: performance.now() };
   state.last = null;
   for (const key of KEYS) drawSpectrum(key);
   setText("measureNote", warning);
@@ -403,6 +421,7 @@ function cancelMeasure(message) {
   if (!state.measure) return;
   endMeasure(); setText("measureNote", message);
   for (const key of KEYS) for (const kind of KINDS) showWaveNote(key, "測定を中止しました(波形がある時は、途中までのものです)", kind);
+  for (const side of Object.keys(SIDES)) setText(SH_ID[side] + "Note", "測定を中止しました");
 }
 
 // 測定中の1コマ。枠は固定したまま。大きく動いた時や顔が見えない時は、印を付けて、計算から除く
@@ -420,6 +439,11 @@ function measureFrame(now) {
     if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
     state.sels[key].points = b.tracker.positions();
   }
+  for (const s of Object.values(m.shoulders)) {
+    if (!s.usable) continue;
+    const r = s.tracker.update(grab(s.cut));
+    s.samples.push({ t, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
+  }
   if (t >= REC_SEC) { m.computing = true; m.remain = 0; finishMeasure(m); return; }
   // 途中の波形は、点の動きだけ。1秒ごとに、枠を交互に計算する(ほかの方法は重いので、終わりに1回だけ)
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
@@ -432,14 +456,17 @@ function measureFrame(now) {
 
 // 終わりの計算。1つずつ計算して、そのたびに画面を描き直す。途中で中止されたら、やめる
 async function finishMeasure(m) {
-  const steps = KEYS.flatMap((key) => KINDS.map((kind) => [key, kind])), done = {};
+  const steps = [...KEYS.flatMap((key) => KINDS.map((kind) => [key, kind])), ...Object.keys(SIDES).map((side) => [side, "shoulder"])], done = { shoulders: {} };
   for (const key of KEYS) done[key] = { count: m.boxes[key].count, result: null, pyr: null, phase: null };
   for (let i = 0; i < steps.length; i++) {
     setText("measureNote", "計算しています(" + (i + 1) + " / " + steps.length + ")。少し画面が止まることがあります");
     await new Promise((resolve) => setTimeout(resolve, 30));
     if (state.measure !== m) return;
     const [key, kind] = steps[i], b = m.boxes[key];
-    if (kind === "wave") {
+    if (kind === "shoulder") {
+      const s = m.shoulders[key], r = (done.shoulders[key] = s.usable ? analyze(s.samples, { ...BR, keys: ["y"], average: true }) : null);
+      showShoulder(key, s.count, r);
+    } else if (kind === "wave") {
       const r = (done[key].result = b.usable ? analyze(b.samples, { ...BR, average: true }) : null);
       drawWave(key, r); showWaveNote(key, waveText(b.count, r));
     } else {
@@ -510,6 +537,7 @@ window.__breath2 = () => ({
   preparing: !!state.prep,
   segReady: !!state.segment, shoulderAt: state.shoulderAt, bands: JSON.parse(JSON.stringify(shownBands())), shoulders: state.shoulders && JSON.parse(JSON.stringify(state.shoulders)),
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
+  lastShoulders: state.last && Object.fromEntries(Object.entries(state.last.shoulders).map(([side, r]) => [side, r && { ok: r.ok, bpm: r.bpm, rough: r.rough, reason: r.reason, tracked: r.quality.tracked }])),
   last: state.last && Object.fromEntries(KEYS.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, rough: state.last[k].result?.rough ?? null, sine: state.last[k].result?.sine?.rough ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },

@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, summaryText } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, summaryText, shoulderWaveText, compareShoulder } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -58,6 +58,12 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   const last = { neck: { result }, notch: { result: { ok: false, rough: null, wave: [], sine: { ok: false, rough: null } } } };
   const t = [compareText(last, "result", "sine"), summaryText(result)];
   check("M12 正弦波フィットの表のマスと、まとめの文", t[0] === "首 11.4(参考)\n上窩 測れません" && /正弦波フィット: 11\.4\(参考\)。/.test(t[1]), JSON.stringify(t));
+}
+{
+  const result = { ok: true, bpm: 14, wave: [1], reference: false, quality: { tracked: 20, used: 8, moved: 0, causes: { away: 0, jumped: 0, lost: 0 } }, avg: { ok: false, rough: 13.2 }, sine: { ok: false, rough: 14.1 } };
+  const last = { shoulders: { right: result, left: null } };
+  const t = [compareShoulder(null, "now"), compareShoulder(last, "now"), compareShoulder(last, "avg"), shoulderWaveText(null), shoulderWaveText(2), shoulderWaveText(25), shoulderWaveText(25, result)];
+  check("M13 肩の線の表のマスと、波形の欄の文", t[0] === "—" && t[1] === "右 14.0(判定)\n左 測れません" && t[2] === "右 13.2(参考)\n左 測れません" && t[3] === "測定していません" && /少なすぎます\(2 列\)/.test(t[4]) && /追う列 25 列。/.test(t[5]) && /^今の判定: 14\.0\(判定\)。.*使った列 25 列 \/ 8割以上追えた列 20 列/.test(t[6]), JSON.stringify(t));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

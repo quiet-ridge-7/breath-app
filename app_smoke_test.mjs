@@ -84,7 +84,7 @@ try {
     if (/gum=(collar|beige|gray|plain)/.test(location.search)) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const kind = /gum=(\\w+)/.exec(location.search)[1]; x.fillStyle = kind === "gray" || kind === "plain" ? "#b4b4b4" : "rgb(200,150,125)"; x.fillRect(0, 0, 640, 480); if (kind === "gray" || kind === "plain") { x.fillStyle = "rgb(200,150,125)"; x.fillRect(220, 20, 200, 185); } if (kind !== "plain") { x.fillStyle = kind === "beige" ? "rgb(165,125,105)" : kind === "gray" ? "#3c3c3c" : "rgb(50,60,90)"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     // 肩の線の試験: 明るい背景、肌の顔と首、暗い服(肩はなだらかに下がる)
     window.__truth = (x) => 300 + Math.max(0, Math.abs(x - 320) - 60) * 0.35;
-    if (location.search.includes("gum=shoulder")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { x.fillStyle = "#d2ccc4"; x.fillRect(0, 0, 640, 480); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.beginPath(); x.moveTo(0, window.__truth(0)); for (let i = 0; i <= 640; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    if (location.search.includes("gum=shoulder")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const dy = location.search.includes("move=1") ? 1.2 * Math.sin((2 * Math.PI * performance.now()) / 4000) : 0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#d2ccc4"; x.fillRect(0, 0, 640, 480); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.setTransform(1, 0, 0, 1, 0, dy); x.beginPath(); x.moveTo(0, window.__truth(0)); for (let i = 0; i <= 640; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("seg=fake")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) + 5 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
@@ -377,6 +377,23 @@ try {
   check("H5 本物の切り分けの部品が読み込めて、動き、結果が表示される", /肩の線: 右 .+ \/ 左 .+/.test(await text("#counts")), await text("#counts"));
   console.log("   (参考: 描いた絵に対する本物の部品の結果) " + (await text("#counts")).split("\n").pop());
 
+  }
+
+  // ---- 肩の動きの測定 ----
+  {
+    await load("?gum=shoulder&move=1&fake=1&seg=fake&prep=1&sec=28");
+    await waitFor(`window.__breath2().model && window.__breath2().segReady && document.getElementById("video").videoWidth > 0`, "準備(肩の測定)");
+    await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+    await waitFor(`window.__breath2().locked && window.__breath2().bands.right && window.__breath2().bands.left && !document.getElementById("measure").disabled`, "固定(肩の測定)", 10000);
+    await sleep(600);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(肩の測定)", 8000);
+    await waitFor(`!window.__breath2().measuring`, "終わり(肩の測定)", 60000);
+    const got = (await st()).lastShoulders;
+    check("H10 肩の上下(15回/分)を、右と左の両方で 15 ± 1 回/分", ["right", "left"].every((k) => got[k]?.ok && Math.abs(got[k].bpm - 15) <= 1), JSON.stringify(got));
+    const cells = [await text("#cNowSh"), await text("#cAvgSh"), await text("#cSineSh")];
+    check("H11 比較の表の「肩の線」の列と、波形の欄に出る", /^右 1[456]\.\d\(判定\)\n?左 1[456]\.\d\(判定\)$/.test(cells[0]) && /右 1[456]\.\d/.test(cells[1]) && /右 1[456]\.\d\(参考\)/.test(cells[2]) && /使った列 \d+ 列/.test(await text("#shRightNote")) && /使った列 \d+ 列/.test(await text("#shLeftNote")), JSON.stringify(cells));
+    const drawn = await ev(`["shRight","shLeft"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })`);
+    check("H12 左右の肩の波形が描かれる", drawn.every((n) => n > 300), JSON.stringify(drawn));
   }
 
   await load("?gum=deny&fake=1");
