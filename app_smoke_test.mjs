@@ -402,6 +402,46 @@ try {
     check("H14 右肩と左肩のグラフに、黄緑の線が描かれる", specs2.every((n) => n > 300), JSON.stringify(specs2));
   }
 
+  // ---- 映像を、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策) ----
+  {
+    await load("?fake=1");
+    await waitFor(`document.getElementById("video").videoWidth > 0 && window.__viewDraws > 8`, "板に、映像を描く", 20000);
+    await sleep(500);
+    const vi = await ev(`(() => {
+      const v = document.getElementById("video"), c = document.getElementById("view"), o = document.getElementById("overlay"), st = document.getElementById("stage");
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      const stat = (x0, x1) => { let n = 0, s = 0, s2 = 0; for (let y = 0; y < c.height; y += 4) for (let x = x0; x < x1; x += 4) { const i = (y * c.width + x) * 4, l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; n++; s += l; s2 += l * l; } const m = s / n; return { mean: Math.round(m), sd: Math.round(Math.sqrt(Math.max(0, s2 / n - m * m))) }; };
+      const cr = c.getBoundingClientRect(), or = o.getBoundingClientRect(), vr = v.getBoundingClientRect(), vs = getComputedStyle(v);
+      return { left: stat(0, c.width / 2), right: stat(c.width / 2, c.width), cw: c.width, ch: c.height, vw: v.videoWidth, vh: v.videoHeight, cls: st.classList.contains("viewcanvas"), cdisp: getComputedStyle(c).display,
+        same: [cr.left, cr.top, cr.width, cr.height].map(Math.round).join() === [or.left, or.top, or.width, or.height].map(Math.round).join(), rect: [cr.width, cr.height].map(Math.round), stageH: Math.round(st.getBoundingClientRect().height),
+        vbox: [Math.round(vr.width), Math.round(vr.height)], vop: vs.opacity, vdisp: vs.display, tc: getComputedStyle(c).transform, to: getComputedStyle(o).transform };
+    })()`);
+    check("V1 映像は、画面の板(#view)に描かれている。左半分は、濃い模様(ばらつきが大きい)、右半分は、ごく薄い模様", vi.left.sd > 15 && vi.right.sd < vi.left.sd / 2 && vi.left.mean > 30, JSON.stringify([vi.left, vi.right]));
+    check("V2 板は、映像と同じ大きさ(縦横の画素)で、重ねる絵(オーバーレイ)と同じ位置・同じ大きさ。<video> は、見えない小さな箱(透明、2px)で、display:none ではない。枠の高さは、板の高さと同じ", vi.cw === vi.vw && vi.ch === vi.vh && vi.cls && vi.cdisp === "block" && vi.same && vi.vbox[0] <= 2 && vi.vop === "0" && vi.vdisp !== "none" && vi.stageH === vi.rect[1], JSON.stringify(vi));
+    check("V3 鏡の向きは、板と、オーバーレイで、そろっている(左右反転)", vi.tc === vi.to && /^matrix\(-1,/.test(vi.tc), JSON.stringify([vi.tc, vi.to]));
+    const t1 = await ev(`({ t: document.getElementById("video").currentTime, n: window.__viewDraws })`);
+    await sleep(600);
+    const t2 = await ev(`({ t: document.getElementById("video").currentTime, n: window.__viewDraws, paused: document.getElementById("video").paused })`);
+    check("V4 見えない <video> が、止まらずに動き続けている(時間が動き〔偽のカメラは、約0.33秒で1周〕、板への描き込みも続く)", t2.t !== t1.t && !t2.paused && t2.n - t1.n >= 5, JSON.stringify([t1, t2]));
+    await ev(`document.getElementById("pause").click(); true`);
+    await sleep(500);
+    const p1 = await ev(`window.__viewDraws`); await sleep(500); const p2 = await ev(`window.__viewDraws`);
+    check("V5 「止める」と、板への描き込みも止まる(映像が止まる)", p2 === p1, JSON.stringify([p1, p2]));
+    await ev(`document.getElementById("pause").click(); true`);
+    await sleep(600);
+    check("V6 「再開」で、板への描き込みが、また動く", (await ev(`window.__viewDraws`)) - p2 >= 5);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await sleep(500);
+    const nr = await ev(`(() => { const c = document.getElementById("view").getBoundingClientRect(), o = document.getElementById("overlay").getBoundingClientRect(); return { same: [c.left, c.top, c.width, c.height].map(Math.round).join() === [o.left, o.top, o.width, o.height].map(Math.round).join(), w: Math.round(c.width), h: Math.round(c.height), over: document.documentElement.scrollWidth }; })()`);
+    check("V7 狭い画面(390)でも、板は、枠の幅いっぱいで、映像と同じ縦横比(4:3)。オーバーレイと同じ位置・大きさ。横にはみ出さない", nr.same && nr.w > 300 && Math.abs(nr.h - (nr.w * 3) / 4) <= 2 && nr.over <= 390, JSON.stringify(nr));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    await load("?fake=1&view=video");
+    await waitFor(`document.getElementById("video").videoWidth > 0`, "今までの見せ方の映像", 15000);
+    await sleep(1000);
+    const old = await ev(`(() => { const v = document.getElementById("video"), c = document.getElementById("view"), vr = v.getBoundingClientRect(); return { cls: document.getElementById("stage").classList.contains("viewcanvas"), cdisp: getComputedStyle(c).display, vw: Math.round(vr.width), vop: getComputedStyle(v).opacity, draws: window.__viewDraws || 0 }; })()`);
+    check("V8 ?view=video では、今までの見せ方(<video> が見える。板は出ない。板には描かない)", !old.cls && old.cdisp === "none" && old.vw > 200 && old.vop === "1" && old.draws === 0, JSON.stringify(old));
+  }
+
   await load("?gum=deny&fake=1");
   check("R5 指定しなければ、測定は30秒", /測定開始\(30秒\)/.test(await text("#measure")), await text("#measure"));
   await load("?gum=deny&fake=1");

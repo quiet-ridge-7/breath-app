@@ -11,7 +11,7 @@ import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M1-15";
+export const VERSION = "M1-16";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -25,6 +25,11 @@ const FRAMES = { neck: { color: "#4da3ff", label: "首", dash: false }, notch: {
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), overlay = $("overlay"), octx = overlay.getContext("2d");
+const view = $("view"), vctx = view.getContext("2d");   // 映像を、描いて見せる板
+// 映像の見せ方: 標準は、画面の板(canvas)に描いて見せる。アドレスの末尾に ?view=video を付けると、今までの <video> の表示
+const VIEW_CANVAS = new URLSearchParams(location.search).get("view") !== "video";
+$("stage").classList.toggle("viewcanvas", VIEW_CANVAS);
+view.width = 640; view.height = 480;   // 映像が来るまでの、仮の大きさ(4:3)
 const crop = document.createElement("canvas"), cctx = crop.getContext("2d", { willReadFrequently: true });
 const small = document.createElement("canvas"), sctx = small.getContext("2d", { willReadFrequently: true });
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
@@ -496,6 +501,32 @@ async function finishMeasure(m) {
 }
 
 function schedule() { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(onFrame); }
+
+// ---- 映像を、画面の板に描く ----
+//   <video> の絵が小さく出る不具合(スマホ)の対策: 映像を、ガイドと同じ大きさの板(#view)に、こちらで描いて見せる。
+//   顔の検出・点の追跡・波形は、これまで通り、<video> から行う。描くのは、カメラの新しいコマごと(止めている間は、描かない)。
+let viewArmed = false, viewAt = 0;
+function drawView() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!VIEW_CANVAS || !vw || !vh || video.readyState < 2) return;
+  if (view.width !== vw || view.height !== vh) { view.width = vw; view.height = vh; }
+  vctx.drawImage(video, 0, 0, vw, vh);
+  viewAt = performance.now();
+  window.__viewDraws = (window.__viewDraws || 0) + 1;   // 試験・確認用: 描いた回数
+}
+function armView() {
+  if (!VIEW_CANVAS || viewArmed) return;
+  viewArmed = true;
+  const next = () => { viewArmed = false; drawView(); armView(); };
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(next); else requestAnimationFrame(next);
+}
+function viewWatch() {   // 新しいコマの知らせが止まっても、板が止まらないように見張る(止めている間は、描かない)
+  requestAnimationFrame(viewWatch);
+  if (!VIEW_CANVAS) return;
+  armView();
+  if (!video.paused && performance.now() - viewAt > 300) drawView();
+}
+viewWatch();
 
 function onFrame(now) {
   schedule();

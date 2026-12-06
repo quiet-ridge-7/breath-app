@@ -10,6 +10,10 @@ main > section { min-width: 0; }
 #stage { position: relative; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
 #video { display: block; width: 100%; height: auto; transform: scaleX(-1); }
 #overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+/* 映像は、<video> ではなく、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策)。<video> は、見えない小さな箱にして、裏で動かす(display:none は、止まる恐れがあるため使わない)。?view=video で今までの見せ方 */
+#view { display: none; }
+#stage.viewcanvas #view { display: block; width: 100%; height: auto; background: #000; transform: scaleX(-1); pointer-events: none; }
+#stage.viewcanvas #video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 #status { margin: 6px 0; font-size: 13px; color: var(--sub); }
 #guide { margin: 0 0 12px; padding: 12px; min-height: 76px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 18px; font-weight: bold; }
 button { display: block; width: 100%; font: inherit; font-size: 18px; font-weight: bold; color: var(--text); background: #1d5fa8; border: 1px solid var(--blue); border-radius: 8px; padding: 12px; cursor: pointer; }
