@@ -442,6 +442,29 @@ try {
     check("V8 ?view=video では、今までの見せ方(<video> が見える。板は出ない。板には描かない)", !old.cls && old.cdisp === "none" && old.vw > 200 && old.vop === "1" && old.draws === 0, JSON.stringify(old));
   }
 
+  // ---- スマホの幅では、案内の文と「測定開始」を、画面の下に固定する ----
+  {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await load("?fake=1");
+    await waitFor(`document.getElementById("video").videoWidth > 0`, "狭い画面の映像", 15000);
+    await sleep(500);
+    const bar = () => ev(`(() => { const c = document.getElementById("controls"), r = c.getBoundingClientRect(), g = document.getElementById("guide").getBoundingClientRect(), m = document.getElementById("measure").getBoundingClientRect(), vh = window.innerHeight;
+      return { pos: getComputedStyle(c).position, bottom: Math.round(r.bottom), vh, h: Math.round(r.height), gIn: g.top >= r.top - 1 && g.bottom <= r.bottom + 1, mIn: m.top >= r.top - 1 && m.bottom <= r.bottom + 1, mw: Math.round(m.width), over: document.documentElement.scrollWidth, sy: Math.round(window.scrollY), page: document.documentElement.scrollHeight }; })()`);
+    const b1 = await bar();
+    check("W1 スマホの幅(390)では、案内の文と「測定開始」が、画面の下に固定されている(下の端が、画面の下の端。高さ 200px 以内。ボタンは、幅いっぱい)", b1.pos === "fixed" && Math.abs(b1.bottom - b1.vh) <= 1 && b1.h <= 200 && b1.gIn && b1.mIn && b1.mw > 300 && b1.over <= 390, JSON.stringify(b1));
+    await ev(`window.scrollTo(0, 600); true`); await sleep(300);
+    const b2 = await bar();
+    check("W2 下へスクロールしても、同じ場所に見えている(ページの途中でも)", b2.sy > 300 && b2.pos === "fixed" && Math.abs(b2.bottom - b2.vh) <= 1 && b2.mIn, JSON.stringify(b2));
+    await ev(`window.scrollTo(0, document.documentElement.scrollHeight); true`); await sleep(300);
+    const last = await ev(`(() => { const els = [...document.querySelectorAll("main *")].filter((e) => e.getClientRects().length && !e.closest("#controls")); const bottom = Math.max(...els.map((e) => e.getBoundingClientRect().bottom)); return { bottom: Math.round(bottom), top: Math.round(document.getElementById("controls").getBoundingClientRect().top) }; })()`);
+    check("W3 ページの末尾までスクロールすると、最後の内容が、固定した部分に隠れない", last.bottom <= last.top + 1, JSON.stringify(last));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    await load("?fake=1");
+    await sleep(300);
+    const wd = await ev(`getComputedStyle(document.getElementById("controls")).position`);
+    check("W4 広い画面(1200)では、固定しない(今までどおり、右の欄に並ぶ)", wd === "static", wd);
+  }
+
   await load("?gum=deny&fake=1");
   check("R5 指定しなければ、測定は30秒", /測定開始\(30秒\)/.test(await text("#measure")), await text("#measure"));
   await load("?gum=deny&fake=1");

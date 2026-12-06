@@ -61,4 +61,11 @@ label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }
 #threshold { margin: 0; }
 .tips { padding-left: 20px; }
-@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  /* スマホの幅では、案内の文と「測定開始」(測定中は「中止」)を、画面の下に固定する(スクロールしなくても、押せる) */
+  body { padding-bottom: 170px; }
+  #controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.5); }
+  #controls #guide { min-height: 0; max-height: 6.5em; overflow-y: auto; margin: 0 0 6px; padding: 8px 10px; font-size: 15px; line-height: 1.5; }
+  #controls button { font-size: 17px; padding: 10px; }
+}
