@@ -1,5 +1,5 @@
 // guide_test.mjs — 範囲の計算などの試験。  実行: node guide_test.mjs
-import { LOCK, newLock, stepLock, boxesShift, AREA, BOXES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { LOCK, newLock, stepLock, boxesShift, AREA, BOXES, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText, HEAD, headGuide, headHint } from "./guide.mjs";
 import { makeFace } from "./test_face.mjs";
 
 const failures = [];
@@ -87,5 +87,18 @@ for (const h of [160, 250, 330]) {
   check("G28 顔が見えない時は、1秒より短ければ固定のまま、1秒で解除", run(locked, steady(600, 1500, null)).locked && !run(locked, steady(600, 1600, null)).locked);
   check("G29 固定していない時に顔が消えると、数え直し", !run(newLock(), [...steady(0, 400, base), [450, null], ...steady(500, 900, base)]).locked);
 }
+// ---- 頭の位置の目安 ----
+{
+  const hg = headGuide(640, 480), hint = (o) => headHint(makeFace({ frame: { w: 640, h: 480 }, ...o }), 640, 480);
+  check("G30 目安の頭: 中心は画面の横の真ん中。あごは、画面の高さの真ん中。高さは 33%。だ円の下の端が、あご", near(hg.cx, 320) && near(hg.chinY, 240) && near(hg.fh, 158.4) && near(hg.cy + hg.ry, 240) && near(hg.cy - hg.ry, 240 - 158.4) && hg.rx < hg.ry, JSON.stringify(hg));
+  const ok = hint({ cx: 320, top: 73, h: 160, w: 120 });
+  check("G31 目安の頭に、ほぼ合っている顔では、案内なし", ok === null, String(ok));
+  check("G32 顔が画面の下に寄っている(あごが、目安より、画面の高さの 12% より下)と、カメラを下へ向ける案内", /下に寄っています.*カメラを少し下へ/.test(hint({ cx: 320, top: 200, h: 160, w: 120 })), String(hint({ cx: 320, top: 200, h: 160, w: 120 })));
+  check("G33 12% 以内のずれなら、案内なし(あご 240 + 57.6 = 297.6 まで)", hint({ cx: 320, top: 135, h: 160, w: 120 }) === null && /下に寄って/.test(hint({ cx: 320, top: 140, h: 160, w: 120 })));
+  check("G34 顔が大きすぎる(1.3倍をこえる)と「近すぎます」。遠すぎる(0.7倍に満たない)と「遠すぎます」", /近すぎます/.test(hint({ cx: 320, top: 30, h: 215, w: 160 })) && /遠すぎます/.test(hint({ cx: 320, top: 150, h: 100, w: 75 })) && hint({ cx: 320, top: 100, h: 130, w: 98 }) === null, [hint({ cx: 320, top: 30, h: 215, w: 160 }), hint({ cx: 320, top: 150, h: 100, w: 75 })].join(" | "));
+  check("G35 顔が横に寄っている(画面の幅の 25% をこえる)と、真ん中に来る案内", /横に寄っています/.test(hint({ cx: 520, top: 73, h: 160, w: 120 })) && hint({ cx: 450, top: 73, h: 160, w: 120 }) === null);
+  check("G36 顔の点が無い時は、null。画面の大きさが変わっても、割合は同じ(1280 × 720)", headHint(null, 640, 480) === null && near(headGuide(1280, 720).chinY, 360) && near(headGuide(1280, 720).fh, 237.6));
+}
+
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

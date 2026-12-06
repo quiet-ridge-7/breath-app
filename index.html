@@ -5,13 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
-  <title>首の動きで呼吸数(試作 M1)</title>
-  <link rel="icon" href="data:,">
+  <title>呼吸数の測定</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#10141b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="呼吸数の測定">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>首の動きで呼吸数(試作 M1)</h1>
+    <h1>呼吸数の測定</h1>
     <p class="note">首と胸骨上窩の2つの枠で呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
   </header>
   <main>
@@ -21,7 +27,9 @@
         <canvas id="view"></canvas>
         <canvas id="overlay"></canvas>
       </div>
+      <button id="details" type="button" class="sub" aria-pressed="false">計算結果を隠す</button>
       <p id="status">カメラを準備しています</p>
+      <div id="waves" class="detail">
       <h2 class="wave neck">首の波形(点の動き)</h2>
       <p id="waveNeckNote" class="note"></p>
       <canvas id="waveNeck" width="900" height="130"></canvas>
@@ -46,6 +54,7 @@
       <h2 class="wave shoulder">左肩の波形(肩の線)</h2>
       <p id="shLeftNote" class="note"></p>
       <canvas id="shLeft" width="900" height="130"></canvas>
+      </div>
     </section>
     <section class="right">
       <div id="controls">
@@ -58,7 +67,7 @@
         <div class="card neck"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
         <div class="card notch"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
       </div>
-      <div id="compare" class="panel">
+      <div id="compare" class="panel detail">
         <p class="head">方法の比較(回/分。測定の後に出ます)</p>
         <table>
           <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th><th>肩の線</th></tr></thead>
@@ -78,12 +87,12 @@
         <p class="spec shoulder">左肩</p>
         <canvas id="specLeft" width="600" height="160"></canvas>
       </div>
-      <div id="skin" class="cards">
+      <div id="skin" class="cards detail">
         <div class="card neck"><span>首の肌</span><b id="skinNeck">—</b><small id="skinNeckNote"></small></div>
         <div class="card notch"><span>胸骨上窩の肌</span><b id="skinNotch">—</b><small id="skinNotchNote"></small></div>
       </div>
       <button id="pause" type="button" disabled>止める</button>
-      <div class="panel">
+      <div class="panel detail">
         <p id="counts">点: —</p>
         <label class="check"><input id="wide" type="checkbox">首のあたり全体の点を見る(S1 の画面)</label>
         <ul class="legend">
@@ -98,12 +107,12 @@
           <li><span class="line shoulder"></span>肩の線</li>
         </ul>
       </div>
-      <div class="panel">
+      <div class="panel detail">
         <label for="slider">どこまで弱い点を拾うか(右ほど、弱い点も拾う)</label>
         <input id="slider" type="range" min="0" max="100" step="1">
         <p id="threshold" class="note"></p>
       </div>
-      <ul class="tips">
+      <ul class="tips detail">
         <li>顔から鎖骨まで映る距離(目安 60〜80cm)で、正面を向きます。襟を開けます。</li>
         <li>光を、斜め横から当てると、点の出方が変わります。</li>
         <li>弱くしすぎると、映像のざらつきも点になります。</li>

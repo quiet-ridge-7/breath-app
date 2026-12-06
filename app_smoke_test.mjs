@@ -271,6 +271,10 @@ try {
   await startM(); await sleep(1500);
   const during = await st();
   check("M2 開始すると、2つの枠の点が選ばれて、測定中になる", during.measuring && during.measure.neck.count >= 5 && during.measure.notch.count >= 5 && during.measure.neck.samples > 20 && /測定中 残り/.test(await text("#guide")), JSON.stringify(during.measure));
+  {
+    const c1 = (await st()).collarAt; await sleep(1500); const c2 = (await st()).collarAt;
+    check("Z1 測定中は、襟の線を、計算し直さない(測定の前に計算した線のまま。測定が終わるまで、時刻が変わらない)", (await st()).measuring && c1 === c2 && c1 > 0, JSON.stringify([c1, c2]));
+  }
   const lineY = (x) => 285 - Math.abs(x - 320) * 0.3;
   check("M3 使う点は、襟の線より上で、枠の中だけ", ["neck", "notch"].every((k) => during.regions[k].points.every((p) => p.y < lineY(p.x) + 3 && p.y >= during.regions[k].box.y - 2 && p.y <= during.regions[k].box.y + during.regions[k].box.h + 2)), JSON.stringify(during.regions.notch.points.map((p) => [Math.round(p.x), Math.round(p.y)])));
   check("M4 測定中は、止める・つまみ・全体の切り替えが使えず、「中止」が出る", await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`));
@@ -463,6 +467,60 @@ try {
     await sleep(300);
     const wd = await ev(`getComputedStyle(document.getElementById("controls")).position`);
     check("W4 広い画面(1200)では、固定しない(今までどおり、右の欄に並ぶ)", wd === "static", wd);
+  }
+
+  // ---- 題名、絵(manifest)、計算結果のオン・オフ、頭の位置の目安 ----
+  {
+    await load("?fake=1");
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(題名・絵)");
+    check("T1 題名は「呼吸数の測定」(タブの題名と、画面の見出し)。「試作」は付かない", (await ev(`document.title`)) === "呼吸数の測定" && (await text("h1")) === "呼吸数の測定", await ev(`document.title`));
+    const man = await ev(`fetch("manifest.webmanifest").then((r) => r.json()).then((m) => ({ ok: true, m }))`);
+    check("T2 manifest.webmanifest が読め、名前が「呼吸数の測定」、全画面(standalone)、絵は 192 と 512", man.m.name === "呼吸数の測定" && man.m.short_name === "呼吸数の測定" && man.m.display === "standalone" && man.m.icons.some((i) => i.sizes === "192x192") && man.m.icons.some((i) => i.sizes === "512x512") && man.m.start_url === "./", JSON.stringify(man.m));
+    const icons = await ev(`Promise.all(["icon-192.png", "icon-512.png", "icon-180.png"].map((u) => new Promise((r) => { const i = new Image(); i.onload = () => r([u, i.naturalWidth, i.naturalHeight]); i.onerror = () => r([u, 0, 0]); i.src = u; })))`);
+    const links = await ev(`({ manifest: !!document.querySelector('link[rel="manifest"]'), touch: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href"), icon: document.querySelector('link[rel="icon"]')?.getAttribute("href"), theme: !!document.querySelector('meta[name="theme-color"]') })`);
+    check("T3 絵(192・512・iPhone 用の 180)が、その大きさで読め、<head> に、manifest・apple-touch-icon・icon・theme-color の指定がある", JSON.stringify(icons) === JSON.stringify([["icon-192.png", 192, 192], ["icon-512.png", 512, 512], ["icon-180.png", 180, 180]]) && links.manifest && links.touch === "icon-180.png" && links.icon === "icon-192.png" && links.theme, JSON.stringify([icons, links]));
+  }
+  {
+    const alpha = () => ev(`(() => { const c = document.getElementById("overlay"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; })()`);
+    const shown = (sel) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).display !== "none"`);
+    await load("?fake=1");
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(目安)");
+    await sleep(500);
+    const noFace = await alpha();
+    check("D1 顔が無く、枠が固定されていない時は、頭の位置の目安(点線のだ円と文字)が、映像の上に出る", noFace > 300, String(noFace));
+    const top = await ev(`(() => { const c = document.getElementById("overlay"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; const g = { cx: c.width / 2, top: c.height * 0.5 - c.height * 0.33 }; let n = 0; for (let y = Math.round(g.top) - 4; y <= Math.round(g.top) + 4; y++) for (let x = Math.round(g.cx) - 60; x <= Math.round(g.cx) + 60; x++) if (d[(y * c.width + x) * 4 + 3] > 0) n++; return n; })()`);
+    check("D2 だ円の上の端(画面の高さの 17% の所)の近くに、線が描かれている", top > 20, String(top));
+    await ev(`document.getElementById("details").click(); true`);
+    await sleep(200);
+    check("D3 「計算結果を隠す」にしても、頭の位置の目安は、出ている(計算結果ではないため)", (await alpha()) > 300);
+    await ev(`document.getElementById("details").click(); true`);
+    await setFace({ cx: 320, top: 200, h: 160, w: 120 });
+    await waitFor(`/カメラを少し下へ/.test(document.getElementById("guide").textContent)`, "顔が下すぎる時の案内", 8000);
+    check("D4 顔が画面の下に寄っていると、案内の文に、カメラを下へ向ける文が足される(今までの文も残る)", /下に寄っています/.test(await text("#guide")) && /\n/.test(await text("#guide")), await text("#guide"));
+    await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+    await waitFor(`window.__breath2().locked`, "固定(目安)", 10000);
+    await sleep(300);
+    check("D5 目安に合う顔で、枠が固定されると、案内に目安の文はない", !/点線|カメラを少し下へ|はなれて|近づいて/.test(await text("#guide")), await text("#guide"));
+    // 計算結果のオン・オフ(枠が固定された状態で)
+    const hidden = ["#waves", "#compare", "#skin", ".tips"], always = ["#measure", "#guide", "#breath", "#details", "#pause", "#stage"];
+    const on = await alpha();
+    check("S1 はじめは、計算結果が見えている(枠・点・線が描かれ、波形・比較の表・点の数・肌の割合・つまみ・注意書きが出る)。ボタンは「計算結果を隠す」", on > 1000 && (await Promise.all(hidden.map(shown))).every(Boolean) && (await shown(".panel.detail")) && (await text("#details")) === "計算結果を隠す" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "false", String(on));
+    await ev(`document.getElementById("details").click(); true`);
+    await sleep(300);
+    const off = await alpha();
+    check("S2 押すと、映像の上の枠・点・線・顔の点が消える(固定中は、頭の位置の目安もない)。ボタンは「計算結果を見る」", off === 0 && (await text("#details")) === "計算結果を見る" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "true" && (await st()).hideDetails, String(off));
+    check("S3 波形、比較の表、スペクトル、肌の割合、点の数と凡例、つまみ、注意書きが、まとめて隠れる", (await Promise.all(hidden.map(shown))).every((v) => !v) && (await ev(`[...document.querySelectorAll(".panel")].every((p) => getComputedStyle(p).display === "none")`)));
+    check("S4 映像、案内の文、「測定開始」、呼吸数のカード、「止める」は、隠れない。測定開始は、押せる状態のまま(固定中)", (await Promise.all(always.map(shown))).every(Boolean) && !(await ev(`document.getElementById("measure").disabled`)), JSON.stringify(await Promise.all(always.map(shown))));
+    await sleep(600);
+    check("S5 隠している間も、枠の固定と点の追跡は続く(状態が変わらない)", (await st()).locked && (await st()).regions.neck.points.length > 5);
+    await ev(`document.getElementById("details").click(); true`);
+    await sleep(300);
+    check("S6 もう一度押すと、元に戻る(枠・点・線と、波形などが、また出る)", (await alpha()) > 1000 && (await Promise.all(hidden.map(shown))).every(Boolean) && (await text("#details")) === "計算結果を隠す");
+    await ev(`document.getElementById("details").click(); true`);
+    await startM();
+    await sleep(800);
+    check("S7 計算結果を隠したまま、測定ができる(測定中。案内の文が出る)", (await st()).measuring && /測定中 残り/.test(await text("#guide")) && (await alpha()) === 0, await text("#guide"));
+    await click("cancel"); await sleep(500);
   }
 
   await load("?gum=deny&fake=1");

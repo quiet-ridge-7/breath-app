@@ -14,6 +14,9 @@ main > section { min-width: 0; }
 #view { display: none; }
 #stage.viewcanvas #view { display: block; width: 100%; height: auto; background: #000; transform: scaleX(-1); pointer-events: none; }
 #stage.viewcanvas #video { position: absolute; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+#details { display: block; width: auto; margin: 6px 0 0; padding: 6px 12px; font-size: 14px; font-weight: normal; color: var(--text); background: var(--panel); border: 1px solid var(--line); }
+/* 「計算結果を隠す」: 波形・スペクトル・比較の表・点の数・肌の割合・凡例・つまみ・注意書き。映像の上の枠・点・線は、app.js が描かない */
+body.details-off .detail { display: none !important; }
 #status { margin: 6px 0; font-size: 13px; color: var(--sub); }
 #guide { margin: 0 0 12px; padding: 12px; min-height: 76px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 18px; font-weight: bold; }
 button { display: block; width: 100%; font: inherit; font-size: 18px; font-weight: bold; color: var(--text); background: #1d5fa8; border: 1px solid var(--blue); border-radius: 8px; padding: 12px; cursor: pointer; }

@@ -3,7 +3,7 @@ import { createFaceLandmarker } from "./face_setup.mjs";
 import { createSelfieSegmenter } from "./segment_setup.mjs";
 import { SIDES, SIDE_NAMES, searchBox, personMask, findSide, shoulderText, bandRegion, holdBands, bandText } from "./shoulder.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
-import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText } from "./guide.mjs";
+import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText, headGuide, headHint } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
 import { BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
@@ -11,7 +11,7 @@ import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M1-17";
+export const VERSION = "M2-1";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -35,7 +35,7 @@ const small = document.createElement("canvas"), sctx = small.getContext("2d", { 
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
 patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, bands: {}, specLabels: {} };
+const state = { hideDetails: false, model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, bands: {}, specLabels: {} };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
@@ -237,14 +237,26 @@ function drawFrame(key, area, k) {
   octx.font = "bold " + Math.round(15 * k) + "px sans-serif"; octx.fillStyle = f.color; octx.fillText(f.label + (locked ? "(固定)" : ""), 0, 0); octx.restore();
 }
 
+// 頭の位置の目安(点線のだ円)。枠が固定されるまで、測定の前だけ出す。文字は、映像の左右反転に合わせて、反転して描く
+function drawHeadGuide(k) {
+  const g = headGuide(overlay.width, overlay.height);
+  octx.save();
+  octx.strokeStyle = "rgba(255,255,255,0.75)"; octx.lineWidth = 2.5 * k; octx.setLineDash([10 * k, 8 * k]);
+  octx.beginPath(); octx.ellipse(g.cx, g.cy, g.rx, g.ry, 0, 0, 2 * Math.PI); octx.stroke(); octx.setLineDash([]);
+  octx.translate(g.cx, g.cy - g.ry - 8 * k); octx.scale(-1, 1);
+  octx.font = "bold " + Math.round(14 * k) + "px sans-serif"; octx.textAlign = "center"; octx.fillStyle = "rgba(255,255,255,0.85)";
+  octx.fillText("頭を、ここに合わせる", 0, 0);
+  octx.restore();
+}
+
 function render() {
-  const k = overlay.width / Math.max(1, overlay.clientWidth);
+  const k = overlay.width / Math.max(1, overlay.clientWidth), show = !state.hideDetails;   // show: 計算結果(枠・点・線)を、映像の上に描くか
   octx.clearRect(0, 0, overlay.width, overlay.height);
   const regions = [], lines = [];
   for (const key of keys()) {
     const area = shown(key), sel = state.sels[key];
-    if (area) drawFrame(key, area, k);
-    if (sel) {
+    if (area && show) drawFrame(key, area, k);
+    if (sel && show) {
       for (const p of videoPoints(sel)) {
         const r = 2.4 * k;
         if (p.ok) { octx.fillStyle = COLORS[strengthOf(p.score)]; octx.beginPath(); octx.arc(p.x, p.y, r, 0, 2 * Math.PI); octx.fill(); }
@@ -255,11 +267,10 @@ function render() {
     if (area) regions.push({ key, area, box: toBox(area, overlay.width, overlay.height), counts: c });
     lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—"));
   }
-  drawCollar(k);
-  drawShoulders(k);
-  drawBands(k);
+  if (show) { drawCollar(k); drawShoulders(k); drawBands(k); }
+  if (!state.wide && !state.lock.locked && !state.measure) drawHeadGuide(k);
   if (!state.wide) lines.push(collarText(state.collar), shoulderText(state.shoulders) + (state.measure ? "(測定中は更新しません)" : ""), bandText(shownBands(), state.lock.locked));
-  if (state.face) {
+  if (state.face && show) {
     octx.fillStyle = "#fff";
     for (const i of Object.values(FACE)) { octx.beginPath(); octx.arc(state.face[i].x * overlay.width, state.face[i].y * overlay.height, 3.5 * k, 0, 2 * Math.PI); octx.fill(); }
   }
@@ -270,7 +281,10 @@ function render() {
   if (state.prep) setText("guide", "準備中 あと " + Math.max(1, Math.ceil((state.prep.end - performance.now()) / 1000)) + " 秒\n" + (state.lock.locked ? "姿勢を整えて、カメラを見てください" : "動かずに、枠の固定を待ってください"));
   else if (m?.computing) setText("guide", "測定が終わりました。計算しています");
   else if (m) setText("guide", "測定中 残り " +(m.remain ?? REC_SEC) + " 秒" + (m.away ? "\n大きく動いたか、顔が見えません" : "\n話さず、動かないでください"));
-  else if (video.srcObject) setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked }));
+  else if (video.srcObject) {
+    const hint = !state.lock.locked && !state.paused && !state.wide && state.face ? headHint(state.face, overlay.width, overlay.height) : null;
+    setText("guide", guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked }) + (hint ? "\n" + hint : ""));
+  }
 }
 
 // 右の欄に、2つの枠の肌の割合を大きく出す(「首のあたり全体」の画面では隠す)
@@ -534,8 +548,7 @@ function onFrame(now) {
   if (state.model && now - state.detectAt >= DETECT_MS) detect(now);
   if (state.prep && performance.now() >= state.prep.end) endPrepare();
   if (state.measure) {
-    measureFrame(now);
-    if (now - state.collarAt >= COLLAR_MS) updateCollar(now);
+    measureFrame(now);   // 測定中は、襟の線も、肩の線も、計算しない(測定の直前の線のまま)
     render();
     return;
   }
@@ -558,6 +571,13 @@ function reselectAll() {
   for (const key of keys()) if (shown(key)) select(key, performance.now());
 }
 
+$("details").addEventListener("click", () => {
+  state.hideDetails = !state.hideDetails;
+  document.body.classList.toggle("details-off", state.hideDetails);
+  $("details").textContent = state.hideDetails ? "計算結果を見る" : "計算結果を隠す";
+  $("details").setAttribute("aria-pressed", String(state.hideDetails));
+  render();
+});
 $("pause").addEventListener("click", () => {
   state.paused = !state.paused;
   $("pause").textContent = state.paused ? "再開" : "止める";
@@ -579,7 +599,7 @@ $("wide").addEventListener("change", () => {
 
 window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
-  measuring: !!state.measure,
+  measuring: !!state.measure, collarAt: state.collarAt, hideDetails: state.hideDetails,
   preparing: !!state.prep,
   segReady: !!state.segment, shoulderAt: state.shoulderAt, bands: JSON.parse(JSON.stringify(shownBands())), shoulders: state.shoulders && JSON.parse(JSON.stringify(state.shoulders)),
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),

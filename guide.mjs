@@ -137,3 +137,25 @@ export function guideText({ modelReady, hasFace, regions, paused, locked = false
   if (regions[0].key === "wide") return "首のあたりに、点が " + regions[0].counts.total + " 個あります";
   return "2つの枠を表示しています。0.5秒ほど動かないでいると、固定します";
 }
+
+// ---- 頭の位置の目安(首の下の胸骨上窩まで映るように)----
+// 目安の顔(おでこ〜あご)の大きさと位置。画面の高さに対する割合。あごを画面のほぼ真ん中に置くと、胸骨上窩と、その下の肩のあたりが、画面の下に残る
+export const HEAD = { chinK: 0.5, heightK: 0.33, widthK: 0.75, nearK: 1.3, farK: 0.7, lowK: 0.12, sideK: 0.25 };   // ★仮の値
+
+// 画面に描く、頭の形(だ円)。あご・おでこの位置から決める
+export function headGuide(vw, vh, opt = HEAD) {
+  const fh = vh * opt.heightK, fw = fh * opt.widthK, chinY = vh * opt.chinK;
+  return { cx: vw / 2, cy: chinY - fh / 2, rx: fw / 2, ry: fh / 2, chinY, fh };
+}
+
+// 顔が、目安から大きくずれている時の案内の文(ずれていなければ null)
+export function headHint(lm, vw, vh, opt = HEAD) {
+  const f = faceFrame(lm, vw, vh);
+  if (!f) return null;
+  const g = headGuide(vw, vh, opt);
+  if (f.chin.y > g.chinY + vh * opt.lowK) return "顔が画面の下に寄っています。首の下まで映るよう、カメラを少し下へ向けてください";
+  if (f.fh > g.fh * opt.nearK) return "顔が近すぎます。点線の頭に合わせて、少しはなれてください";
+  if (Math.abs(f.chin.x - vw / 2) > vw * opt.sideK) return "顔が横に寄っています。点線の頭に合わせて、画面の真ん中に来てください";
+  if (f.fh < g.fh * opt.farK) return "顔が遠すぎます。点線の頭に合わせて、少し近づいてください";
+  return null;
+}
