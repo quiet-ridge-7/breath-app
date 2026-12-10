@@ -447,6 +447,30 @@ try {
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   }
 
+  // ---- 鼻すじの上下の測定(映像は、全体が縦に 24回/分でゆれる) ----
+  {
+    await load("?gum=nose&fake=1&prep=1&sec=28");
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(鼻すじ)");
+    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
+    const hiddenB = () => ev(`[...document.querySelectorAll(".bridgeopt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".bridgeopt").length`);
+    const off = await hiddenB();
+    await ev(`document.getElementById("useBridge").click(); true`); await sleep(300);
+    const on = await st();
+    check("BR1 最初はオフで欄が隠れ、オンにすると出る。鼻翼はオフのまま", /^([1-9]\d*)\/\1$/.test(off) && /^0\//.test(await hiddenB()) && on.useBridge && !on.useNose, off);
+    await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(鼻すじ)", 10000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻すじ)", 8000); await sleep(13000);
+    const mid = await st(), teal = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 128) < 15 && Math.abs(d[i + 1] - 203) < 15 && Math.abs(d[i + 2] - 196) < 15) n++; return n; })()`);
+    check("BR2 測定中に、鼻すじの点だけを追い、点と途中の波形を描く", mid.bridge?.count >= 5 && mid.bridge.samples > 20 && mid.nose === null && (await teal("overlay")) > 30 && (await teal("waveBridge")) > 200, JSON.stringify([mid.bridge, mid.nose]));
+    await waitFor(`!window.__breath2().measuring`, "終わり(鼻すじ)", 60000);
+    const got = await st();
+    check("BR3 頭の上下(24回/分)を、24 ± 1 回/分。カード、表、グラフに出る", got.lastBridge.ok && Math.abs(got.lastBridge.bpm - 24) <= 1 && !got.lastNose && /^2[345]\.\d\(判定\)$/.test(await text("#brBridge")) && /鼻先との差/.test(await text("#brBridgeNote")) && /^2[345]\.\d\(判定\)$/.test(await text("#cNowBridge")) && /^鼻すじ 2[345]\.\d回/.test(got.specLabels.bridge?.[0] || "") && (await teal("specBridge")) > 300, JSON.stringify(got.lastBridge) + (await text("#brBridgeNote")));
+    if (process.env.SHOT) {
+      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1500, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+      fs.writeFileSync(path.join(process.env.SHOT, "bridge_pc.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  }
+
   // ---- 映像を、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策) ----
   {
     await load("?fake=1");

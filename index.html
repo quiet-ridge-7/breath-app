@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="呼吸数の測定">
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="nose-off">
+<body class="nose-off bridge-off">
   <header>
     <h1>呼吸数の測定</h1>
     <p class="note">首と胸骨上窩の2つの枠で呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
@@ -30,6 +30,9 @@
       <button id="details" type="button" class="sub" aria-pressed="false">計算結果を隠す</button>
       <p id="status">カメラを準備しています</p>
       <div id="waves" class="detail">
+      <h2 class="wave bridge bridgeopt">鼻すじの波形(上下の動き)</h2>
+      <p id="waveBridgeNote" class="note bridgeopt"></p>
+      <canvas id="waveBridge" class="bridgeopt" width="900" height="130"></canvas>
       <h2 class="wave nose noseopt">鼻翼の波形(上 = 広がる向きの目安)</h2>
       <p id="waveNoseNote" class="note noseopt"></p>
       <canvas id="waveNose" class="noseopt" width="900" height="130"></canvas>
@@ -69,19 +72,22 @@
       <div id="breath" class="cards">
         <div class="card neck"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
         <div class="card notch"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
+        <div class="card bridge bridgeopt"><span>鼻すじの呼吸数</span><b id="brBridge">—</b><small id="brBridgeNote"></small></div>
         <div class="card nose noseopt"><span>鼻翼の呼吸数</span><b id="brNose">—</b><small id="brNoseNote"></small></div>
       </div>
       <div id="compare" class="panel detail">
         <p class="head">方法の比較(回/分。測定の後に出ます)</p>
         <table>
-          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th><th>肩の線</th><th class="noseopt">鼻翼</th></tr></thead>
+          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th><th>肩の線</th><th class="bridgeopt">鼻すじ</th><th class="noseopt">鼻翼</th></tr></thead>
           <tbody>
-            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td><td id="cNowPhase"></td><td id="cNowSh"></td><td id="cNowNose" class="noseopt"></td></tr>
-            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td><td id="cAvgPhase"></td><td id="cAvgSh"></td><td id="cAvgNose" class="noseopt"></td></tr>
-            <tr><th>正弦波フィット</th><td id="cSineWave"></td><td id="cSinePyr"></td><td id="cSinePhase"></td><td id="cSineSh"></td><td id="cSineNose" class="noseopt"></td></tr>
+            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td><td id="cNowPhase"></td><td id="cNowSh"></td><td id="cNowBridge" class="bridgeopt"></td><td id="cNowNose" class="noseopt"></td></tr>
+            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td><td id="cAvgPhase"></td><td id="cAvgSh"></td><td id="cAvgBridge" class="bridgeopt"></td><td id="cAvgNose" class="noseopt"></td></tr>
+            <tr><th>正弦波フィット</th><td id="cSineWave"></td><td id="cSinePyr"></td><td id="cSinePhase"></td><td id="cSineSh"></td><td id="cSineBridge" class="bridgeopt"></td><td id="cSineNose" class="noseopt"></td></tr>
           </tbody>
         </table>
-        <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数で、▼ の数値(回/分と Hz)がいちばん高い山です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。黄緑 = 肩の線。<span class="noseopt">薄紫 = 鼻翼。</span></p>
+        <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数で、▼ の数値(回/分と Hz)がいちばん高い山です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。黄緑 = 肩の線。<span class="bridgeopt">青緑 = 鼻すじ。</span><span class="noseopt">薄紫 = 鼻翼。</span></p>
+        <p class="spec bridge bridgeopt">鼻すじ</p>
+        <canvas id="specBridge" class="bridgeopt" width="600" height="160"></canvas>
         <p class="spec nose noseopt">鼻翼</p>
         <canvas id="specNose" class="noseopt" width="600" height="160"></canvas>
         <p class="spec neck">首</p>
@@ -101,6 +107,7 @@
       <div class="panel detail">
         <p id="counts">点: —</p>
         <label class="check"><input id="wide" type="checkbox">首のあたり全体の点を見る(S1 の画面)</label>
+        <label class="check"><input id="useBridge" type="checkbox">鼻すじ〜鼻先の上下の動きでも測る(試作)</label>
         <label class="check"><input id="useNose" type="checkbox">鼻翼(小鼻)の動きでも測る(試作)</label>
         <ul class="legend">
           <li><span class="dot strong"></span>強い模様</li>
@@ -112,6 +119,7 @@
           <li><span class="dot face"></span>顔の点(目印)</li>
           <li><span class="line"></span>襟の線</li>
           <li><span class="line shoulder"></span>肩の線</li>
+          <li class="bridgeopt"><span class="dot bridge"></span>鼻すじ</li>
           <li class="noseopt"><span class="dot nose"></span>鼻翼</li>
         </ul>
       </div>
@@ -121,6 +129,7 @@
         <p id="threshold" class="note"></p>
       </div>
       <ul class="tips detail">
+        <li class="bridgeopt"><b>鼻すじ(青緑)</b>は、呼吸に合わせた頭の小さな上下を見ます。カメラを台に置き(手に持たない)、頭を背もたれや壁につけずに測ります。呼吸と関係のない頭の揺れとは、区別できません。</li>
         <li class="noseopt"><b>鼻翼(薄紫)</b>で測る時は、鼻で呼吸します。首が画面に残る範囲で、できるだけ近づき、鼻に光を当てます。マスクは外します。静かな呼吸では、鼻翼がほとんど動かず、測れないことがあります。</li>
         <li>顔から鎖骨まで映る距離(目安 60〜80cm)で、正面を向きます。襟を開けます。</li>
         <li>光を、斜め横から当てると、点の出方が変わります。</li>

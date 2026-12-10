@@ -1,5 +1,5 @@
 // nose_test.mjs — 鼻翼の動きを追う試験(作り物の顔の点と模様)。  実行: node nose_test.mjs
-import { NOSE, noseRegion, headMotion, createNoseTracker } from "./nose.mjs";
+import { NOSE, noseRegion, headMotion, createNoseTracker, bridgeRegion, createBridgeTracker } from "./nose.mjs";
 import { BR, analyze } from "./breath.mjs";
 import { blur } from "./track.mjs";
 import { makeTexture, rand } from "./test_images.mjs";
@@ -67,6 +67,34 @@ for (const [bpm, amp] of [[12, 0.5], [18, 0.3], [15, 0.15]]) {
   check("N10 ざらつきだけ(10通り)では、判定を出さない(1回まで)", given.length <= 1, given.join(" | "));
   const h = run({ head: wave(15, 1) });
   check("N11 頭だけが 15 回/分でゆれる時は、判定を出さない", !h.ok && !h.avg.ok, one(h) + " / " + one(h.avg) + " 大きさ " + h.quality.amp.toFixed(3));
+}
+// ---- 鼻すじから鼻先の上下 ----
+const br = bridgeRegion(face, frame.w, frame.h);
+check("G1 鼻すじの範囲。顔なし、小さい顔では、測らない", br.circles.length === 5 && br.box.h > br.box.w / 2 && bridgeRegion(null, 1280, 720) === null && bridgeRegion(makeFace({ frame, h: 60 }), 1280, 720) === null, JSON.stringify(br.box));
+const tipY = br.circles[4].y - br.box.y, topY = br.circles[0].y - br.box.y;
+// up: 頭全体の上下、nod: 鼻先ほど大きい上下(下が正)
+function bridgeImage({ up = 0, nod = 0, noise = 2, seed = 1 }) {
+  const n = rand(seed), b = br.box, g = new Float32Array(b.w * b.h);
+  for (let j = 0; j < b.h; j++) { const k = Math.max(0, Math.min(1, (j - topY) / (tipY - topY))); for (let i = 0; i < b.w; i++) g[j * b.w + i] = read(i + 60, j - up - nod * k + 60) + (n() * 2 - 1) * noise; }
+  return blur(g, b.w, b.h);
+}
+function runBridge({ up = () => 0, nod = () => 0, noise = 2, seed = 1 } = {}) {
+  let t = null;
+  const samples = [];
+  for (let k = 0; k < 300; k++) { const time = k / 10, img = bridgeImage({ up: up(time), nod: nod(time), noise, seed: seed * 100000 + k + 1 }); if (!t) t = createBridgeTracker(br, img); samples.push({ t: time, ...t.update(img), away: false }); }
+  return { t, up: analyze(samples, { ...BR, keys: ["y"], average: true }), nod: analyze(samples.map((s) => ({ ...s, ok: s.nodOk })), { ...BR, keys: ["nod"], average: true }) };
+}
+for (const [bpm, amp] of [[12, 0.5], [15, 0.1], [20, 2]]) {
+  const a = runBridge({ up: wave(bpm, amp) });
+  check("G2 通しで: 頭の上下 " + bpm + " 回/分(±" + amp + " 画素)を、±1 で当てる", a.t.usable && a.t.nodUsable && a.up.ok && Math.abs(a.up.bpm - bpm) <= 1 && a.up.avg.ok, one(a.up) + " 点 " + a.t.count);
+  if (amp === 2) check("G3 全体が同じに動く時、鼻先との差は、判定にならない", !a.nod.ok, one(a.nod) + " 大きさ " + a.nod.quality.amp.toFixed(3));
+}
+{
+  const a = runBridge({ up: wave(24, 0.3), nod: wave(15, 0.5) });
+  check("G4 鼻先との差は、頭全体の上下(24 回/分)があっても、うなずき(15 回/分)を当てる", a.nod.rough && Math.abs(a.nod.rough - 15) <= 1, one(a.nod));
+  const given = [];
+  for (let s = 1; s <= 10; s++) { const b = runBridge({ seed: 40 + s }); if (b.up.ok || b.up.avg.ok) given.push(s + ": " + one(b.up)); }
+  check("G5 ざらつきだけ(10通り)では、判定を出さない(1回まで)", given.length <= 1, given.join(" | "));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

@@ -9,6 +9,7 @@ export function makeFace({ frame, cx = frame.w / 2, top = frame.h * 0.12, h = fr
   // 鼻翼、鼻すじ、鼻の横の頬(nose.mjs が使う点)。左右の鼻翼の間は、顔の幅の 0.24 倍
   for (const [list, side] of [[[48, 64, 115, 129], -0.12], [[278, 294, 344, 358], 0.12]]) for (const i of list) lm[i] = at(h * 0.62, w * side);
   [6, 197, 195, 5].forEach((i, k) => { lm[i] = at(h * (0.36 + 0.06 * k), 0); });
+  lm[4] = at(h * 0.6, 0);   // 鼻先
   for (const [i, down, side] of [[36, 0.58, -0.25], [101, 0.5, -0.25], [266, 0.58, 0.25], [330, 0.5, 0.25]]) lm[i] = at(h * down, w * side);
   return lm;
 }

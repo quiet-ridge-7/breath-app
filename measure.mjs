@@ -3,7 +3,7 @@ import { BR } from "./breath.mjs";
 import { PYR } from "./pyramid.mjs";
 import { SIDE_NAMES } from "./shoulder.mjs";
 import { SH_TRACK } from "./shoulder_track.mjs";
-import { NOSE } from "./nose.mjs";
+import { NOSE, BRIDGE } from "./nose.mjs";
 export const MEASURE = {      // ★ すべて仮の値
   seconds: 30,
   prepare: 5,                 // ボタンを押してから、測り始めるまでの準備の秒数(この間は、計算に使わない)
@@ -102,31 +102,39 @@ export function shoulderWaveText(count, result = null) {
   return summaryText(result) + note + "使った列 " + count + " 列 / 8割以上追えた列 " + q.tracked + " 列 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
 }
 
-// 鼻翼の波形の欄の説明。n: { count(鼻翼の点), refs(基準の点), usable, found(場所が決まったか) }(測定していなければ null)
-const noseHead = (n) => "鼻翼の点 " + n.count + " 個 / 基準の点(鼻すじと頬)" + n.refs + " 個";
-const noseWhy = (n) => (!n.found ? "鼻が小さすぎるか、画面からはみ出しています" : "点が少なすぎます(鼻翼 " + NOSE.minAla + " 個、基準 " + NOSE.minRef + " 個以上が必要)。" + noseHead(n));
-export function noseWaveText(n, result = null) {
+// 鼻を使う2つの方法(オプション)の文。n: { kind, count(点), refs(基準の点), usable, found(場所が決まったか) }
+export const EXTRA_TEXT = {
+  nose: { head: (n) => "鼻翼の点 " + n.count + " 個 / 基準の点(鼻すじと頬)" + n.refs + " 個", need: "鼻翼 " + NOSE.minAla + " 個、基準 " + NOSE.minRef + " 個以上が必要", short: (n) => "鼻翼の点 " + n.count + " 個" },
+  bridge: { head: (n) => "鼻すじの点 " + n.count + " 個", need: BRIDGE.minPoints + " 個以上が必要", short: (n) => "鼻すじの点 " + n.count + " 個" },
+};
+const extraWhy = (n) => (!n.found ? "鼻が小さすぎるか、画面からはみ出しています" : "点が少なすぎます(" + EXTRA_TEXT[n.kind].need + ")。" + EXTRA_TEXT[n.kind].head(n));
+// 鼻先と、鼻すじの上の方の、上下の差。いつも参考。動きが小さすぎるか、そろわない時は、数字を出さない
+export const nodText = (r) => "鼻先との差: " + (r && r.reason !== "none" && r.rough != null ? r.rough.toFixed(1) + "(参考)" : "はっきりしません");
+
+// 波形の欄の説明(測定していなければ n は null)
+export function extraWaveText(n, result = null) {
   if (!n) return "測定していません";
-  if (!n.usable) return "波を作れません: " + noseWhy(n);
-  if (!result) return noseHead(n) + "。波形は、開始の " + MEASURE.liveAfter + " 秒後から出ます";
+  const head = EXTRA_TEXT[n.kind].head(n);
+  if (!n.usable) return "波を作れません: " + extraWhy(n);
+  if (!result) return head + "。波形は、開始の " + MEASURE.liveAfter + " 秒後から出ます";
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
-  const note = !result.wave.length ? "波を作れません: 鼻翼の動きが見つからないか、追えた点がありません。"
+  const note = !result.wave.length ? "波を作れません: 動きが見つからないか、追えた点がありません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") : "";
   const causes = q.causes ? "(コマの割合: 顔のずれ " + pct(q.causes.away) + " / 点の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) + ")" : "";
-  return (result.avg ? summaryText(result) : "") + note + noseHead(n) + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+  return (result.avg ? summaryText(result) : "") + note + head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
 }
 
-// 鼻翼の呼吸数のカード。entry: { ...n, result }
-export function noseResultText(entry) {
+// 呼吸数のカード。entry: { ...n, result, nod(鼻すじだけ) }
+export function extraResultText(entry) {
   if (!entry) return { main: "—", note: "" };
-  if (!entry.result) return { main: "測れません", note: noseWhy(entry) };
-  return { main: rateLabel(entry.result), note: (entry.result.ok ? "" : "理由: " + entry.result.message + "。") + "鼻翼の点 " + entry.count + " 個" };
+  if (!entry.result) return { main: "測れません", note: extraWhy(entry) };
+  return { main: rateLabel(entry.result), note: (entry.result.ok ? "" : "理由: " + entry.result.message + "。") + EXTRA_TEXT[entry.kind].short(entry) + (entry.kind === "bridge" ? "。" + nodText(entry.nod) : "") };
 }
 
-// 比較の表の「鼻翼」の1マス
-export function compareNose(last, row) {
-  if (!last?.nose) return "—";   // 鼻翼がオフの測定も「—」
-  const result = last.nose.result;
+// 比較の表の1マス。オフで測った時も「—」
+export function compareExtra(last, kind, row) {
+  if (!last?.extras?.[kind]) return "—";
+  const result = last.extras[kind].result;
   return result ? rateLabel(row === "now" ? result : result[row]) : "測れません";
 }
 

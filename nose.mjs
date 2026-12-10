@@ -78,3 +78,46 @@ export function createNoseTracker(region, gray, opt = NOSE) {
   const positions = () => [...ala.positions().map((p) => ({ ...p, ref: false })), ...ref.positions().map((p) => ({ ...p, ref: true }))].map((p) => ({ x: box.x + p.x, y: box.y + p.y, ok: p.ok, ref: p.ref }));
   return { count: ala.count, refs: ref.count, usable: ala.count >= opt.minAla && ref.count >= opt.minRef, update, positions };
 }
+
+// ---- 鼻すじから鼻先の、上下の動き ----
+//   鼻すじは形が変わらないので、見ているのは「呼吸に合わせた、頭の小さな上下」。頭の動きは引かない。
+//   参考として、鼻先と鼻すじの上の方の、上下の差(うなずきの動き)も出す。
+export const BRIDGE = {      // ★ すべて仮の値。長さは「左右の鼻翼の間」を1とする
+  upper: [6, 197], middle: [195, 5], tip: [4],   // 鼻すじの上の方、中ほど、鼻先の、顔の点
+  r: 0.35, minWidth: 16, minScore: 0.2, maxPoints: 60,
+  minPoints: 5,                  // 点がこれより少ないと、測らない
+  minPart: 4,                    // 上の方と鼻先の点が、それぞれこれより少ないと、差は出さない
+};
+
+// 追う範囲(円の集まり)と、切り出す四角(映像の画素)。顔が小さい時や、画面からはみ出す時は null
+export function bridgeRegion(lm, vw, vh, opt = BRIDGE) {
+  const parts = ["upper", "middle", "tip"], ids = [...parts.flatMap((k) => opt[k]), ...NOSE.right, ...NOSE.left];
+  if (!lm || ids.some((i) => !lm[i])) return null;
+  const at = (i) => ({ x: lm[i].x * vw, y: lm[i].y * vh });
+  const center = (list) => { const p = list.map(at); return { x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p.reduce((s, q) => s + q.y, 0) / p.length }; };
+  const width = dist(center(NOSE.right), center(NOSE.left));
+  if (!(width >= opt.minWidth)) return null;
+  const circles = parts.flatMap((part) => opt[part].map((i) => ({ ...at(i), r: opt.r * width, part })));
+  const x0 = Math.floor(Math.min(...circles.map((c) => c.x - c.r)) - PAD), y0 = Math.floor(Math.min(...circles.map((c) => c.y - c.r)) - PAD);
+  const x1 = Math.ceil(Math.max(...circles.map((c) => c.x + c.r)) + PAD), y1 = Math.ceil(Math.max(...circles.map((c) => c.y + c.r)) + PAD);
+  if (x0 < 0 || y0 < 0 || x1 > vw || y1 > vh) return null;
+  return { circles, width, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+}
+
+// update の返り値の y は「最初のコマからの、上下のずれ」(画素。下が正)。nod は、鼻先の点ごとの、上の方との差(nodOk: 使えるか)
+export function createBridgeTracker(region, gray, opt = BRIDGE) {
+  const { box, width, circles } = region, half = Math.max(NOSE.halfMin, Math.min(NOSE.halfMax, Math.round(NOSE.halfK * width)));
+  const gap = (c, x, y) => Math.hypot(box.x + x - c.x, box.y + y - c.y);
+  const tracker = createTracker(gray, box.w, box.h, { ...TR, half, margin: 9, grid: 24, minDist: 4, maxPoints: opt.maxPoints, minScore: opt.minScore, accept: (x, y) => circles.some((c) => gap(c, x, y) <= c.r) });
+  // 点は、いちばん近い円の部分に入れる
+  const part = tracker.positions().map((p) => circles.reduce((a, b) => (gap(b, p.x, p.y) < gap(a, p.x, p.y) ? b : a)).part);
+  const pick = (name) => part.map((p, i) => (p === name ? i : -1)).filter((i) => i >= 0), upper = pick("upper"), tip = pick("tip");
+  const nodUsable = upper.length >= opt.minPart && tip.length >= opt.minPart, last = new Float32Array(tip.length);
+  function update(frame) {
+    const r = tracker.update(frame), base = upper.filter((i) => r.ok[i]).map((i) => r.y[i]), nodOk = new Uint8Array(tip.length);
+    if (base.length >= opt.minPart) { const m = median(base); tip.forEach((i, k) => { if (r.ok[i]) { last[k] = r.y[i] - m; nodOk[k] = 1; } }); }
+    return { y: r.y, ok: r.ok, nod: last.slice(), nodOk, jumped: r.jumped, mostlyLost: r.mostlyLost, moved: r.moved };
+  }
+  const positions = () => tracker.positions().map((p) => ({ x: box.x + p.x, y: box.y + p.y, ok: p.ok, ref: false }));
+  return { count: tracker.count, usable: tracker.count >= opt.minPoints, nodUsable, update, positions };
+}
