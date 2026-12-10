@@ -471,6 +471,30 @@ try {
     }
   }
 
+  // ---- 顔の4点の測定(映像は、全体が縦に 24回/分でゆれる) ----
+  {
+    await load("?gum=nose&fake=1&prep=1&sec=28");
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(4点)");
+    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
+    const hiddenF = () => ev(`[...document.querySelectorAll(".fouropt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".fouropt").length`);
+    const off = await hiddenF();
+    await ev(`document.getElementById("useFour").click(); true`); await sleep(300);
+    const on = await st();
+    check("FP1 最初はオフで欄が隠れ、オンにすると出る。ほかのオプションはオフのまま", /^([1-9]\d*)\/\1$/.test(off) && /^0\//.test(await hiddenF()) && on.useFour && !on.useNose && !on.useBridge, off);
+    await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(4点)", 10000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(4点)", 8000); await sleep(14000);
+    const mid = await st(), cream = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 240 && Math.abs(d[i + 1] - 224) < 12 && Math.abs(d[i + 2] - 178) < 15) n++; return n; })()`);
+    check("FP2 測定中に、4か所の点を追い、点と途中の波形を描く", mid.four?.count >= 12 && mid.four.samples > 20 && (await cream("overlay")) > 30 && (await cream("waveFour")) > 200, JSON.stringify(mid.four));
+    await waitFor(`!window.__breath2().measuring`, "終わり(4点)", 60000);
+    const got = await st(), labels = got.specLabels.four || [];
+    check("FP3 24 ± 1 回/分。カードと表に出て、グラフに全体と4か所の回/分と Hz が出る", got.lastFour.ok && Math.abs(got.lastFour.bpm - 24) <= 1 && /額 2[345]\.\d \/ あご 2[345]\.\d \/ 右 2[345]\.\d \/ 左 2[345]\.\d\(参考\)/.test(await text("#brFourNote")) && /^2[345]\.\d\(判定\)$/.test(await text("#cNowFour")) && labels.length === 5 && labels.every((l) => /2[345]\.\d回\/分\(0\.(39|4\d) Hz\)/.test(l)), JSON.stringify([got.lastFour, labels]) + (await text("#brFourNote")));
+    if (process.env.SHOT) {
+      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1500, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+      fs.writeFileSync(path.join(process.env.SHOT, "four_pc.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  }
+
   // ---- 映像を、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策) ----
   {
     await load("?fake=1");

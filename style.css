@@ -17,8 +17,8 @@ main > section { min-width: 0; }
 #details { display: block; width: auto; margin: 6px 0 0; padding: 6px 12px; font-size: 14px; font-weight: normal; color: var(--text); background: var(--panel); border: 1px solid var(--line); }
 /* 「計算結果を隠す」: 波形・スペクトル・比較の表・点の数・肌の割合・凡例・つまみ・注意書き。映像の上の枠・点・線は、app.js が描かない */
 body.details-off .detail { display: none !important; }
-/* 鼻を使う方法がオフの時は、その欄を隠す */
-body.nose-off .noseopt, body.bridge-off .bridgeopt { display: none !important; }
+/* オプションの方法がオフの時は、その欄を隠す */
+body.nose-off .noseopt, body.bridge-off .bridgeopt, body.four-off .fouropt { display: none !important; }
 #status { margin: 6px 0; font-size: 13px; color: var(--sub); }
 #guide { margin: 0 0 12px; padding: 12px; min-height: 76px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 18px; font-weight: bold; }
 button { display: block; width: 100%; font: inherit; font-size: 18px; font-weight: bold; color: var(--text); background: #1d5fa8; border: 1px solid var(--blue); border-radius: 8px; padding: 12px; cursor: pointer; }
@@ -33,6 +33,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dot.mid { background: var(--mid); }
 .dot.weak { background: var(--weak); }
 .dot.face { background: #fff; }
+.dot.four { background: #ffe0b2; }
 .dot.bridge { background: #80cbc4; }
 .dot.nose { background: #b39dff; }
 .cross { color: var(--lost); font-weight: bold; }
@@ -48,11 +49,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 h2.wave { margin: 10px 0 4px; font-size: 14px; color: var(--blue); }
 h2.wave.notch { color: #ffab40; }
 h2.wave.shoulder { color: #b2ff59; }
+h2.wave.four { color: #ffe0b2; }
 h2.wave.bridge { color: #80cbc4; }
 h2.wave.nose { color: #b39dff; }
-#waveBridge, #waveNose, #waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#waveFour, #waveBridge, #waveNose, #waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .card { padding: 4px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
 .card.notch { border-color: #ffab40; }
+.card.four { grid-column: 1 / -1; border-color: #ffe0b2; }
 .card.bridge { grid-column: 1 / -1; border-color: #80cbc4; }
 .card.nose { grid-column: 1 / -1; border-color: #b39dff; }
 .card span { display: block; font-size: 12px; }
@@ -66,9 +69,10 @@ h2.wave.nose { color: #b39dff; }
 #compare .spec { margin: 4px 0 2px; font-size: 12px; color: var(--blue); }
 #compare .spec.notch { color: #ffab40; }
 #compare .spec.shoulder { color: #b2ff59; }
+#compare .spec.four { color: #ffe0b2; }
 #compare .spec.bridge { color: #80cbc4; }
 #compare .spec.nose { color: #b39dff; }
-#specBridge, #specNose, #specNeck, #specNotch, #specRight, #specLeft { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+#specFour, #specBridge, #specNose, #specNeck, #specNotch, #specRight, #specLeft { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .check { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }
