@@ -46,6 +46,8 @@ const edge = spawn(EDGE, ["--headless=new", "--disable-gpu", "--no-first-run", "
   "--remote-debugging-port=" + CDP_PORT, "--user-data-dir=" + profile, "about:blank"], { stdio: "ignore" });
 async function cleanup() {
   try { execSync("taskkill /PID " + edge.pid + " /T /F", { stdio: "ignore" }); } catch {}
+  // Edge は、起動した物と別の番号で動き続けることがある。この試験の一時フォルダを使っている物だけを止める
+  try { execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name='msedge.exe'\\" | Where-Object { $_.CommandLine -like '*${path.basename(profile)}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"`, { stdio: "ignore" }); } catch {}
   server.closeAllConnections?.(); server.close();
   await sleep(500);
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
@@ -96,7 +98,8 @@ try {
       const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d");
       const draw = () => { const now = performance.now(), dy = 0.8 * Math.sin((2 * Math.PI * now) / 2500), f = 0.6 * Math.sin((2 * Math.PI * now) / 4000); x.drawImage(t, -10, dy - 10); for (const [cx, side] of [[299.6, -1], [340.4, 1]]) { x.save(); x.beginPath(); x.arc(cx, 186.4 + dy, 15, 0, 2 * Math.PI); x.clip(); x.drawImage(t, side * f - 10, dy - 10); x.restore(); } };
       draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
-    if (location.search.includes("pose=fake")) window.__POSE_FAKE__ = () => (window.__noBody ? null : Array.from({ length: 33 }, (_, i) => (i === 11 ? { x: 450 / 640, y: 330 / 480, visibility: 0.95 } : i === 12 ? { x: 190 / 640, y: 330 / 480, visibility: 0.3 } : { x: 0.5, y: 0.3, visibility: i === 0 ? 0.9 : 0 })));
+    if (location.search.includes("seg=bad")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) - 60 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };   // 肩を 60 画素上に間違える
+    if (location.search.includes("pose=fake")) window.__POSE_FAKE__ = () => (window.__noBody ? null : Array.from({ length: 33 }, (_, i) => (i === 11 ? { x: 450 / 640, y: 416 / 480, visibility: 0.95 } : i === 12 ? { x: 190 / 640, y: 330 / 480, visibility: 0.3 } : { x: 0.5, y: 0.3, visibility: i === 0 ? 0.9 : 0 })));
     if (location.search.includes("gum=person")) navigator.mediaDevices.getUserMedia = async () => { const i = new Image(); i.src = "/__person"; await i.decode(); const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"), w = (480 * i.width) / i.height; const draw = () => { x.fillStyle = "#888"; x.fillRect(0, 0, 640, 480); x.drawImage(i, 320 - w / 2, 0, w, 480); }; draw(); setInterval(draw, 33); return c.captureStream(30); };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
@@ -404,7 +407,7 @@ try {
     await setFace({ cx: 320, top: 73, h: 160, w: 120 });
     await waitFor(`window.__breath2().pose?.length === 3 && window.__breath2().bands.left`, "姿勢の点", 10000);
     const pixel = (x, y) => ev(`Array.from(document.getElementById("overlay").getContext("2d").getImageData(${x}, ${y}, 1, 1).data).join()`);
-    check("PO1 左肩(見える)は塗った点、右肩(自信が低い)は塗らない点。文にも出る", (await pixel(450, 330)) === "255,64,129,255" && (await pixel(190, 330)) !== "255,64,129,255" && /姿勢の点: 右肩 見え具合 30% \/ 左肩 見え具合 95%/.test(await text("#counts")), (await pixel(450, 330)) + " / " + (await pixel(190, 330)) + " " + (await text("#counts")));
+    check("PO1 左肩(見える)は塗った点、右肩(自信が低い)は塗らない点。文にも出る", (await pixel(450, 416)) === "255,64,129,255" && (await pixel(190, 330)) !== "255,64,129,255" && /姿勢の点: 右肩 見え具合 30% \/ 左肩 見え具合 95%/.test(await text("#counts")), (await pixel(450, 416)) + " / " + (await pixel(190, 330)) + " " + (await text("#counts")));
     await waitFor(`!document.getElementById("measure").disabled`, "固定(姿勢)", 8000);
     await click("measure"); await waitFor(`window.__breath2().measuring`, "測定(姿勢)", 8000);
     const at = (await st()).poseAt; await sleep(1200);
@@ -418,13 +421,20 @@ try {
     await waitFor(`/姿勢の部品の準備ができました|姿勢の部品の準備に失敗/.test(document.getElementById("status").textContent)`, "本物の姿勢の部品", 60000);
     await waitFor(`Array.isArray(window.__breath2().pose)`, "本物の姿勢の部品の結果", 20000);
     check("PO5 本物の姿勢の部品が読み込めて、動く", /姿勢の部品の準備ができました/.test(await text("#status")), await text("#status"));
+    await load("?gum=shoulder&fake=1&seg=bad&pose=fake&prep=1&sec=10");
+    await waitFor(`window.__breath2().poseReady && document.getElementById("video").videoWidth > 0`, "準備(肩の目安)");
+    await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+    await waitFor(`window.__breath2().locked && window.__breath2().bands.left?.posed`, "肩の目安の帯", 10000); await sleep(600);
+    const bad = await st(), far = (side) => Math.max(...bad.shoulders[side].points.map((p) => Math.abs(p.y - (300 + Math.max(0, Math.abs(p.x - 320) - 60) * 0.35))));
+    const mids = bad.bands.left.line.map((p) => p.x), center = (mids[0] + mids[mids.length - 1]) / 2;
+    check("PO7 切り分けが肩を 60 画素上に間違えても、肩の点がある左肩は境目に合う(4 画素以内)。帯の中心は肩の点の横。自信が低い右肩は今までの方法", far("left") <= 4 && Math.abs(center - 450) <= 8 && far("right") > 30 && /肩の探し方: 右 今までの方法 \/ 左 肩の点から\(線 [1-9]\d* 本\)/.test(await text("#counts")), JSON.stringify([far("left"), far("right"), center]) + (await text("#counts")));
     if (process.env.PERSON) {
       await load("?gum=person");
       await waitFor(`window.__breath2().poseReady`, "本物の部品3つ", 90000);
       await waitFor(`window.__breath2().pose?.filter((p) => p.side).length === 2 && window.__breath2().shoulders`, "写真の人の肩の点", 30000); await sleep(1500);
       const s = await st(), sh = Object.fromEntries(s.pose.filter((p) => p.side).map((p) => [p.side, p]));
       check("PO6 人物の写真で、本物の部品が左右の肩の点を出す(本人の右肩は映像の左側)", sh.right.sure && sh.left.sure && sh.right.x < sh.left.x, JSON.stringify(sh));
-      console.log("   (参考) " + JSON.stringify(sh) + "\n   " + (await text("#counts")).split("\n").slice(-3).join("\n   "));
+      console.log("   (参考) " + JSON.stringify(sh) + "\n   " + (await text("#counts")).split("\n").slice(-4).join("\n   ") + "\n   " + JSON.stringify(Object.fromEntries(Object.entries(s.shoulders).map(([k, v]) => [k, { target: v.target, lines: v.lines, why: v.why, line: v.points?.reduce((a, b) => (Math.abs(b.x - v.target?.x) < Math.abs(a.x - v.target?.x) ? b : a)) }]))));
       if (process.env.SHOT) {
         await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1100, deviceScaleFactor: 1, mobile: false }); await sleep(700);
         fs.writeFileSync(path.join(process.env.SHOT, "pose_person.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));

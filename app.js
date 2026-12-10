@@ -4,6 +4,7 @@ import { createSelfieSegmenter } from "./segment_setup.mjs";
 import { createPose } from "./pose_setup.mjs";
 import { posePoints, poseText } from "./pose.mjs";
 import { SIDES, SIDE_NAMES, searchBox, personMask, findSide, shoulderText, bandRegion, holdBands, bandText } from "./shoulder.mjs";
+import { shoulderTarget, nearBox, findNear } from "./shoulder_near.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText, headGuide, headHint } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
@@ -16,7 +17,7 @@ import { PLACES, defaultPlaces, readPlaces, usedSpots, usedSides, usesBody, anyP
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M2-7";
+export const VERSION = "M2-8";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -95,14 +96,20 @@ async function loadPose() {
   showStatus();
 }
 
-// 姿勢の点を調べる。いまは表示だけで、肩の線と帯、呼吸の計算には使わない
+// 姿勢の点を調べる。肩の点は、肩の線の目安にも使う(updateShoulders)
 function updatePose(now) {
   state.poseAt = now;
   state.pose = state.poseFind && !state.wide && usedSides(state.use).length ? posePoints(state.poseFind(video, now), overlay.width, overlay.height) : null;
 }
 
-// 肩の点は大きく、名前を付ける。ほかの点は小さく描く。見え具合が低い肩は、塗らない
+// 肩の線を探す高さの範囲は、細い縦の点線。中間は、小さい輪。肩の点は大きく、名前を付ける。ほかの点は小さく描く。見え具合が低い肩は、塗らない
 function drawPose(k) {
+  octx.strokeStyle = POSE_COLOR; octx.lineWidth = 2 * k;
+  for (const s of Object.values(state.shoulders || {})) if (s?.target) {
+    const t = s.target;
+    octx.setLineDash([3 * k, 4 * k]); octx.beginPath(); octx.moveTo(t.x, t.top); octx.lineTo(t.x, t.bottom); octx.stroke(); octx.setLineDash([]);
+    octx.beginPath(); octx.arc(t.x, t.y, 4.5 * k, 0, 2 * Math.PI); octx.stroke();
+  }
   for (const p of state.pose || []) {
     octx.beginPath(); octx.arc(p.x, p.y, (p.side ? 8 : 3) * k, 0, 2 * Math.PI);
     if (p.sure) { octx.fillStyle = POSE_COLOR; octx.fill(); }
@@ -115,7 +122,7 @@ function drawPose(k) {
   }
 }
 
-// 肩の線を調べる。部品でおおよその位置を決め、明るさの境目で合わせる
+// 肩の線を調べる。肩の点が信頼できる側は、あごから肩の点までの高さの線のうち、中間に一番近い線を使う。そうでない側は、切り分けの部品でおおよその位置を決める
 function updateShoulders(now) {
   state.shoulderAt = now;
   const vw = overlay.width, vh = overlay.height, face = !state.wide && state.face ? faceFrame(state.face, vw, vh) : null;
@@ -123,6 +130,8 @@ function updateShoulders(now) {
   if (!mask) { state.shoulders = null; return; }
   const person = personMask(mask, { x: face.chin.x - (face.ux * face.fh) / 2, y: face.chin.y - (face.uy * face.fh) / 2 }, vw, vh);
   state.shoulders = Object.fromEntries(usedSides(state.use).map((side) => {
+    const target = shoulderTarget(state.pose?.find((p) => p.side === side), face), near = target && nearBox(target, face, vw, vh);
+    if (near) return [side, findNear(person, grab(near), near, target, face, vw, vh)];
     const box = searchBox(face, side, vw, vh);
     if (!box) return [side, null];
     const found = findSide(person, grab(box), box, vw, vh);
@@ -325,7 +334,7 @@ function render() {
   if (show) { drawCollar(k); drawShoulders(k); drawBands(k); drawExtras(k); drawPose(k); }
   if (!state.wide && usesBody(state.use) && !state.lock.locked && !state.measure) drawHeadGuide(k);
   if (!state.wide && activeKeys().length) lines.push(collarText(state.collar));
-  if (!state.wide && usedSides(state.use).length) lines.push(shoulderText(state.shoulders) + (state.measure ? "(測定中は更新しません)" : ""), bandText(shownBands(), state.lock.locked), poseText(state.pose));
+  if (!state.wide && usedSides(state.use).length) lines.push(shoulderText(state.shoulders) + (state.measure ? "(測定中は更新しません)" : ""), bandText(shownBands(), state.lock.locked), poseText(state.pose), "肩の探し方: " + usedSides(state.use).map((side) => SIDE_NAMES[side] + " " + (!state.shoulders?.[side] ? "—" : state.shoulders[side].target ? "肩の点から(線 " + state.shoulders[side].lines + " 本)" : "今までの方法")).join(" / "));
   if (state.face && show) {
     octx.fillStyle = "#fff";
     for (const i of Object.values(FACE)) { octx.beginPath(); octx.arc(state.face[i].x * overlay.width, state.face[i].y * overlay.height, 3.5 * k, 0, 2 * Math.PI); octx.fill(); }
@@ -658,8 +667,8 @@ function onFrame(now) {
     else { sel.tracker.update(grab(sel.cut)); sel.points = sel.tracker.positions(); }
   }
   if (now - state.collarAt >= COLLAR_MS && activeKeys().length) updateCollar(now);
+  if (now - state.poseAt >= POSE_MS) updatePose(now);   // 肩の線より先に(目安に使う)
   if (now - state.shoulderAt >= SHOULDER_MS) updateShoulders(now);
-  if (now - state.poseAt >= POSE_MS) updatePose(now);
   render();
 }
 

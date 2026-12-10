@@ -1,4 +1,4 @@
-// pose.mjs — 姿勢の部品が返す点を、画面に出す形にする。画面を使わない。いまは表示だけで、肩の線と呼吸の計算には使わない。
+// pose.mjs — 姿勢の部品が返す点を、画面に出す形にする。画面を使わない。肩の点は、肩の線の目安にも使う(shoulder_near.mjs)。
 export const POSE_SHOULDER = { right: 12, left: 11 };   // 左右は、本人から見た左右
 const HEAD = 11;                                        // 0〜10 は、鼻・目・耳・口
 export const POSE_SURE = 0.5;                           // ★ 仮の値。見え具合がこれ以上なら、塗った点

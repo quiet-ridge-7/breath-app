@@ -55,7 +55,7 @@ export function coarseLine(mask, box, vw, vh, opt = SHOULDER) {
 
 // 細かい位置: おおよその位置の近くで、境目が強く、つながる1本を選ぶ(動的計画法)。gray は box の明るさ
 export function refineLine(coarse, gray, box, vw, opt = SHOULDER) {
-  const radius = Math.max(8, Math.round((2 * vw) / opt.maskCells));
+  const radius = opt.radius ?? Math.max(8, Math.round((2 * vw) / opt.maskCells));
   const edgeAt = (x, y) => {
     const cx = x - box.x, cy = y - box.y;
     return cy < 2 || cy >= box.h - 2 ? 0 : Math.abs(gray[(cy + 2) * box.w + cx] - gray[(cy - 2) * box.w + cx]);
@@ -119,13 +119,13 @@ export function bandRegion(side, found, face, opt = SHOULDER) {
   return shoulder.length >= opt.minPoints ? { line: shoulder.map((p) => ({ x: p.x, y: p.y })), half: face.fh * opt.bandHalfK, sure: found.sure } : null;
 }
 
-// 固定中に使う帯を決める。固定していなければ空。固定中は、最初の帯を残す(参考の帯だけの時は、実線の帯が出たら一度だけ入れ替える)
+// 固定中に使う帯を決める。固定していなければ空。固定中は、最初の帯を残す(より確かな帯が出た時だけ入れ替える: 肩の点で決めた帯 > 今までの方法の帯、その中で 実線 > 参考)
 export function holdBands(fixed, shoulders, locked) {
   if (!locked) return {};
-  const next = { ...fixed };
+  const next = { ...fixed }, rank = (b) => (b.posed ? 2 : 0) + (b.sure ? 1 : 0);
   for (const side of Object.keys(SIDES)) {
     const now = shoulders?.[side]?.band;
-    if (now && (!next[side] || (!next[side].sure && now.sure))) next[side] = now;
+    if (now && (!next[side] || rank(now) > rank(next[side]))) next[side] = now;
   }
   return next;
 }
