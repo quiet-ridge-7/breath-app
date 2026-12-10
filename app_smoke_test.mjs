@@ -426,8 +426,16 @@ try {
     await setFace({ cx: 320, top: 73, h: 160, w: 120 });
     await waitFor(`window.__breath2().locked && window.__breath2().bands.left?.posed`, "肩の目安の帯", 10000); await sleep(600);
     const bad = await st(), far = (side) => Math.max(...bad.shoulders[side].points.map((p) => Math.abs(p.y - (300 + Math.max(0, Math.abs(p.x - 320) - 60) * 0.35))));
-    const mids = bad.bands.left.line.map((p) => p.x), center = (mids[0] + mids[mids.length - 1]) / 2;
-    check("PO7 切り分けが肩を 60 画素上に間違えても、肩の点がある左肩は境目に合う(4 画素以内)。帯の中心は肩の点の横。自信が低い右肩は今までの方法", far("left") <= 4 && Math.abs(center - 450) <= 8 && far("right") > 30 && /肩の探し方: 右 今までの方法 \/ 左 肩の点から\(線 [1-9]\d* 本\)/.test(await text("#counts")), JSON.stringify([far("left"), far("right"), center]) + (await text("#counts")));
+    const mids = bad.bands.left.line.map((p) => p.x), ends = [Math.min(...mids), Math.max(...mids)];
+    check("PO7 切り分けが肩を 60 画素上に間違えても、肩の点がある左肩は境目に合う(4 画素以内)。帯は肩の点(450)より内側だけ。自信が低い右肩は今までの方法", far("left") <= 4 && ends[1] <= 450 && ends[1] >= 444 && ends[0] >= 406 && ends[0] <= 414 && far("right") > 30 && /肩の探し方: 右 今までの方法 \/ 左 肩の点から\(線 [1-9]\d* 本\)/.test(await text("#counts")), JSON.stringify([far("left"), far("right"), ends]) + (await text("#counts")));
+    await load("?gum=shoulder&move=1&fake=1&seg=fake&pose=fake&prep=1&sec=28");
+    await waitFor(`window.__breath2().poseReady && document.getElementById("video").videoWidth > 0`, "準備(内側の帯の測定)");
+    await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+    await waitFor(`window.__breath2().bands.left?.posed && !document.getElementById("measure").disabled`, "固定(内側の帯の測定)", 10000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(内側の帯の測定)", 8000);
+    await waitFor(`!window.__breath2().measuring`, "終わり(内側の帯の測定)", 60000);
+    const inner = (await st()).lastShoulders.left;
+    check("PO8 肩の点より内側だけの帯でも、肩の上下 15 ± 1 回/分が出る", inner?.ok && Math.abs(inner.bpm - 15) <= 1, JSON.stringify(inner));
     if (process.env.PERSON) {
       await load("?gum=person");
       await waitFor(`window.__breath2().poseReady`, "本物の部品3つ", 90000);

@@ -38,7 +38,10 @@ for (const shift of [-15, 15]) { const r = run("left", { shift }); check("N4 中
   const fold = run("left", { extra: [[-14, 12]], shift: -8 });
   check("N14 一番強い線の3割より弱い線(しわなど)は、近くても使わない", off(fold) <= 3, off(fold).toFixed(1) + " / " + fold.lines + " 本");
 }
-check("N8 腕の急な所は、帯に入れない", run("left").points.every((p) => p.x <= 320 + 156), String(Math.max(...run("left").points.map((p) => p.x))));
+for (const side of ["right", "left"]) {
+  const xs = run(side).band.line.map((p) => SIDES[side] * (p.x - 320));   // あごから外側への距離。肩の点は 115、帯の幅は 120 × 0.35 = 42
+  check("N8 " + side + ": 帯は、肩の点より内側だけ(外側の端が肩の点、内側へ顔の幅の 0.35 倍)", Math.max(...xs) <= 115 && Math.max(...xs) >= 110 && Math.min(...xs) >= 72 && Math.min(...xs) <= 78, Math.min(...xs) + "〜" + Math.max(...xs) + " 列 " + xs.length);
+}
 check("N9 画面の外の肩では、探さない", nearBox({ side: "left", x: 650, y: 300 }, face, W, H) === null && nearBox({ side: "left", x: 435, y: 500 }, face, W, H) === null);
 {
   const old = { sure: true, id: 1 }, ref = { sure: false, posed: true, id: 2 }, good = { sure: true, posed: true, id: 3 }, next = (fixed, band) => holdBands({ left: fixed }, { left: { band } }, true).left.id;

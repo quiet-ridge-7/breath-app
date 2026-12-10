@@ -1,8 +1,9 @@
 // shoulder_near.mjs — 姿勢の部品の「肩の点」から、肩の線を探す。画面を使わない。
 //   肩の点の横の位置で、あごの高さから肩の点の高さまでの間にある線(左右につながる明るさの境目)を全部探し、中間の高さに一番近い線を使う
+//   線を見分ける時は肩の点の左右を見るが、帯(測る範囲)にするのは、肩の点より内側(首側)だけ
 import { SHOULDER, SIDES, coarseLine, refineLine, cutArm } from "./shoulder.mjs";
 export const NEAR = {   // ★ すべて仮の値
-  halfK: 0.35,          // 肩の点の左右に、顔の幅の何倍まで線をたどるか
+  halfK: 0.35,          // 肩の点の左右に、顔の幅の何倍まで線をたどるか。帯の幅も、内側へこの長さ
   coreK: 0.1,           // 線の強さを見る、肩の点の左右の幅(顔の幅の何倍)
   bendK: 0.08,          // 線をたどる時に、まっすぐな目安から外れてよい高さ(顔の高さの何倍)
   slope: 0.3,           // 肩の線の、外へ向かう下がり方の目安
@@ -25,7 +26,7 @@ export function nearBox(target, face, vw, vh, opt = NEAR) {
   const half = face.fw * opt.halfK, more = half * opt.slope + bend(face, opt) + 4;
   const x = Math.max(0, Math.round(target.x - half)), y = Math.max(0, Math.round(target.top - more));
   const w = Math.min(vw, Math.round(target.x + half)) - x, h = Math.min(vh, Math.round(target.bottom + more)) - y;
-  return w >= SHOULDER.step * (SHOULDER.minPoints + 1) && h >= 20 && target.x < vw && target.y < vh ? { x, y, w, h } : null;
+  return Math.min(w, half) >= SHOULDER.step * (SHOULDER.minPoints + 1) && h >= 20 && target.x < vw && target.y < vh ? { x, y, w, h } : null;
 }
 
 // 肩の点から左右へたどり、急になる所(外側は腕、内側は首)より先を除く。返り値は x の順
@@ -72,7 +73,7 @@ export function findNear(mask, gray, box, target, face, vw, vh, opt = NEAR) {
   const agrees = (points) => points.filter((p) => coarse.has(p.x) && Math.abs(coarse.get(p.x) - p.y) <= gap).length >= points.length * opt.minCover;
   const tries = [...lines.map((l) => ({ points: l.points, why: agrees(l.points) ? "" : "人と背景の切り分けとは合いません" })), { points: straight(box, target, target.y, opt), why: "線がないので、肩の点とあごの中間です" }];
   for (const { points, why } of tries) {
-    const line = trimSteep(points.map((p) => ({ x: p.x, y: p.y })), target, face);
+    const line = trimSteep(points.map((p) => ({ x: p.x, y: p.y })), target, face).filter((p) => SIDES[target.side] * (p.x - target.x) <= 0);
     if (line.length >= SHOULDER.minPoints) return { points: line, sure: !why, why, target, lines: lines.length, band: { line: line.map((p) => ({ ...p })), half: face.fh * SHOULDER.bandHalfK, sure: !why, posed: true } };
   }
   return { points: null, sure: false, why: "肩の点の近くで、線が見つかりません", target, lines: lines.length, band: null };
