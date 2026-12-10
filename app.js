@@ -12,7 +12,7 @@ import { noseRegion, createNoseTracker } from "./nose.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, noseWaveText, noseResultText, compareNose, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M2-2";
+export const VERSION = "M2-3";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -36,7 +36,7 @@ const small = document.createElement("canvas"), sctx = small.getContext("2d", { 
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
 patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { hideDetails: false, model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, bands: {}, specLabels: {} };
+const state = { hideDetails: false, useNose: false, model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, bands: {}, specLabels: {} };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[key]);   // 画面に出す枠(固定中は、固定した位置)
@@ -134,7 +134,7 @@ function drawNose(k) {
     }
     octx.globalAlpha = 1; return;
   }
-  const region = !state.measure && !state.wide && noseRegion(state.face, overlay.width, overlay.height);
+  const region = state.useNose && !state.measure && !state.wide && noseRegion(state.face, overlay.width, overlay.height);
   if (!region) return;
   octx.strokeStyle = color; octx.lineWidth = 2 * k;
   for (const c of [region.right, region.left]) { octx.beginPath(); octx.arc(c.x, c.y, c.r, 0, 2 * Math.PI); octx.stroke(); }
@@ -316,7 +316,7 @@ function showSkin() {
 
 // ---- 呼吸の測定(M1) ----
 const canMeasure = () => !state.measure && !state.prep && state.lock.locked && !state.paused && !state.wide;
-const enableControls = () => { $("slider").disabled = false; $("wide").disabled = false; $("pause").disabled = false; };
+const enableControls = () => { $("slider").disabled = false; $("wide").disabled = false; $("useNose").disabled = false; $("pause").disabled = false; };
 const clearWaves = () => {
   showNose(null); drawSpectrum("nose");
   for (const side of Object.keys(SIDES)) { showShoulder(side, null); drawSpectrum(side); }
@@ -432,7 +432,7 @@ function showBreath() {
   $("measure").disabled = !canMeasure();
   const busy = !!(state.measure || state.prep);
   $("measure").hidden = busy; $("cancel").hidden = !busy;
-  for (const id of ["pause", "slider", "wide"]) if (busy) $(id).disabled = true;
+  for (const id of ["pause", "slider", "wide", "useNose"]) if (busy) $(id).disabled = true;
 }
 
 // 固定した2つの枠で、襟の線より上の点を選んで、測り始める
@@ -459,11 +459,11 @@ function startMeasure() {
     return [side, { cut, tracker, count: tracker?.count || 0, usable: !!tracker?.usable, samples: [] }];
   }));
   for (const [side, s] of Object.entries(shoulders)) showShoulder(side, s.count);
-  // 鼻翼の、外側への動きも追う(頭の動きは、鼻すじと頬の点で引く)
-  const region = noseRegion(state.face, overlay.width, overlay.height), noseTracker = region && createNoseTracker(region, grab(region.box));
-  const nose = { cut: region?.box, tracker: noseTracker, found: !!region, count: noseTracker?.count || 0, refs: noseTracker?.refs || 0, usable: !!noseTracker?.usable, samples: [] };
+  // 鼻翼の、外側への動きも追う(オンの時だけ。頭の動きは、鼻すじと頬の点で引く)
+  const region = state.useNose ? noseRegion(state.face, overlay.width, overlay.height) : null, noseTracker = region && createNoseTracker(region, grab(region.box));
+  const nose = !state.useNose ? null : { cut: region?.box, tracker: noseTracker, found: !!region, count: noseTracker?.count || 0, refs: noseTracker?.refs || 0, usable: !!noseTracker?.usable, samples: [] };
   showNose(nose);
-  if (!nose.usable && !KEYS.some((k) => boxes[k].usable || Object.keys(IMAGE_METHODS).some((kind) => boxes[k][kind].usable)) && !Object.values(shoulders).some((s) => s.usable)) {
+  if (!nose?.usable && !KEYS.some((k) => boxes[k].usable || Object.keys(IMAGE_METHODS).some((kind) => boxes[k][kind].usable)) && !Object.values(shoulders).some((s) => s.usable)) {
     setText("measureNote", "襟の線より上の点が少なくて、測れません(首 " + boxes.neck.count + " 個、胸骨上窩 " + boxes.notch.count + " 個)。つまみを右へ動かすか、光を当ててください");
     state.sels = {}; return;
   }
@@ -509,12 +509,12 @@ function measureFrame(now) {
     const r = s.tracker.update(grab(s.cut));
     s.samples.push({ t, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
   }
-  if (m.nose.usable) m.nose.samples.push(((r) => ({ t, out: r.out, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost }))(m.nose.tracker.update(grab(m.nose.cut))));
+  if (m.nose?.usable) m.nose.samples.push(((r) => ({ t, out: r.out, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost }))(m.nose.tracker.update(grab(m.nose.cut))));
   if (t >= REC_SEC) { m.computing = true; m.remain = 0; finishMeasure(m); return; }
   // 途中の波形は、点の動きと鼻翼だけ。1秒ごとに、首、胸骨上窩、鼻翼の順に計算する(ほかの方法は重いので、終わりに1回だけ)
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
     m.shownAt = now;
-    const key = [...KEYS, "nose"][m.turn++ % 3], b = m.boxes[key];
+    const turns = m.nose ? [...KEYS, "nose"] : KEYS, key = turns[m.turn++ % turns.length], b = m.boxes[key];
     if (key === "nose") { if (m.nose.usable) showNose(m.nose, analyzeNose(m.nose, false)); }
     else if (b.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
   }
@@ -523,7 +523,7 @@ function measureFrame(now) {
 
 // 終わりの計算。1つずつ計算して、そのたびに画面を描き直す。途中で中止されたら、やめる
 async function finishMeasure(m) {
-  const steps = [...KEYS.flatMap((key) => KINDS.map((kind) => [key, kind])), ...Object.keys(SIDES).map((side) => [side, "shoulder"]), ["nose", "nose"]], done = { shoulders: {} };
+  const steps = [...KEYS.flatMap((key) => KINDS.map((kind) => [key, kind])), ...Object.keys(SIDES).map((side) => [side, "shoulder"]), ...(m.nose ? [["nose", "nose"]] : [])], done = { shoulders: {} };
   for (const key of KEYS) done[key] = { count: m.boxes[key].count, result: null, pyr: null, phase: null };
   for (let i = 0; i < steps.length; i++) {
     setText("measureNote", "計算しています(" + (i + 1) + " / " + steps.length + ")。少し画面が止まることがあります");
@@ -634,13 +634,18 @@ $("wide").addEventListener("change", () => {
   render();
 });
 
+// 鼻翼の測定のオン・オフ。オフの時は、追跡も計算もせず、鼻翼の欄を隠す
+function setNose(on) { state.useNose = on; $("useNose").checked = on; document.body.classList.toggle("nose-off", !on); }
+$("useNose").addEventListener("change", () => { setNose($("useNose").checked); render(); });
+
 window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure, collarAt: state.collarAt, hideDetails: state.hideDetails,
   preparing: !!state.prep,
   segReady: !!state.segment, shoulderAt: state.shoulderAt, bands: JSON.parse(JSON.stringify(shownBands())), shoulders: state.shoulders && JSON.parse(JSON.stringify(state.shoulders)),
   measure: state.measure && Object.fromEntries(KEYS.map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),
-  nose: state.measure && { count: state.measure.nose.count, refs: state.measure.nose.refs, samples: state.measure.nose.samples.length },
+  useNose: state.useNose,
+  nose: state.measure?.nose && { count: state.measure.nose.count, refs: state.measure.nose.refs, samples: state.measure.nose.samples.length },
   lastNose: state.last?.nose && { count: state.last.nose.count, refs: state.last.nose.refs, ok: state.last.nose.result?.ok ?? false, bpm: state.last.nose.result?.bpm ?? null, rough: state.last.nose.result?.rough ?? null, reason: state.last.nose.result?.reason ?? null, avgOk: state.last.nose.result?.avg?.ok ?? false, amp: state.last.nose.result?.quality.amp ?? null },
   specLabels: JSON.parse(JSON.stringify(state.specLabels)),
   lastShoulders: state.last && Object.fromEntries(Object.entries(state.last.shoulders).map(([side, r]) => [side, r && { ok: r.ok, bpm: r.bpm, rough: r.rough, reason: r.reason, tracked: r.quality.tracked }])),
@@ -661,6 +666,7 @@ clearWaves();
 showCompare();
 $("slider").value = String(sliderFromMinScore(DEFAULT_MIN_SCORE));
 $("wide").checked = false;
+setNose(false);
 showThreshold();
 $("version").textContent = "版: " + VERSION;
 showStatus();

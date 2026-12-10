@@ -418,6 +418,18 @@ try {
     await load("?gum=nose&fake=1&prep=1&sec=28");
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(鼻翼)");
     await setFace({ cx: 320, top: 50, h: 220, w: 170 });
+    const hidden = () => ev(`[...document.querySelectorAll(".noseopt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".noseopt").length`);
+    const flip = () => ev(`document.getElementById("useNose").click(); true`);
+    await waitFor(`!document.getElementById("measure").disabled`, "固定(鼻翼オフ)", 10000);
+    const off0 = await hidden();
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻翼オフ)", 8000); await sleep(1000);
+    const offRun = await st();
+    check("NS4 最初はオフで、鼻翼の欄は全部隠れ、測定しても鼻翼を追わない。測定中は切り替えられない", !offRun.useNose && offRun.nose === null && offRun.measure.neck.samples > 3 && /^(\d+)\/\1$/.test(off0) && (await ev(`document.getElementById("useNose").disabled`)), off0 + JSON.stringify(offRun.nose));
+    await waitFor(`!window.__breath2().measuring`, "終わり(鼻翼オフ)", 60000);
+    const offEnd = await st();
+    check("NS5 オフのまま、最後まで測れる(首の結果が出て、鼻翼の結果はない)", offEnd.last?.neck.ok && !offEnd.lastNose, JSON.stringify(offEnd.lastNose));
+    await flip(); await sleep(300);
+    check("NS6 オンにすると、鼻翼の欄が出る(前の測定の結果は「—」)", (await st()).useNose && /^0\//.test(await hidden()) && (await text("#brNose")) === "—" && (await text("#cNowNose")) === "—", await hidden());
     await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(鼻翼)", 10000);
     await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻翼)", 8000); await sleep(13000);
     const mid = await st(), purple = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 179) < 20 && Math.abs(d[i + 1] - 157) < 20 && d[i + 2] > 235) n++; return n; })()`);
@@ -426,6 +438,8 @@ try {
     const got = await st();
     check("NS2 頭が 24回/分でゆれていても、鼻翼の動き(15回/分)を 15 ± 1 回/分", got.lastNose.ok && Math.abs(got.lastNose.bpm - 15) <= 1, JSON.stringify(got.lastNose));
     check("NS3 カード、比較の表、周波数のグラフに出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNose")) && /^1[456]\.\d\(判定\)$/.test(await text("#cNowNose")) && /^鼻翼 1[456]\.\d回/.test(got.specLabels.nose?.[0] || "") && (await purple("specNose")) > 300, (await text("#brNose")) + JSON.stringify(got.specLabels.nose));
+    await flip(); await sleep(300);
+    check("NS7 オフに戻すと、また隠れる", /^(\d+)\/\1$/.test(await hidden()));
     if (process.env.SHOT) for (const [name, width, height, mobile] of [["pc", 1200, 1500, false], ["phone", 390, 1500, true]]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await sleep(500);
       fs.writeFileSync(path.join(process.env.SHOT, "nose_" + name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));

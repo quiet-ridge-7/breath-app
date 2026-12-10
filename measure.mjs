@@ -125,8 +125,8 @@ export function noseResultText(entry) {
 
 // 比較の表の「鼻翼」の1マス
 export function compareNose(last, row) {
-  if (!last) return "—";
-  const result = last.nose?.result;
+  if (!last?.nose) return "—";   // 鼻翼がオフの測定も「—」
+  const result = last.nose.result;
   return result ? rateLabel(row === "now" ? result : result[row]) : "測れません";
 }
 
