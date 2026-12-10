@@ -90,6 +90,9 @@ try {
     // 肩の線の試験: 明るい背景、肌の顔と首、暗い服(肩はなだらかに下がる)
     window.__truth = (x) => 300 + Math.max(0, Math.abs(x - 320) - 60) * 0.35;
     if (location.search.includes("gum=shoulder")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const dy = location.search.includes("move=1") ? 1.2 * Math.sin((2 * Math.PI * performance.now()) / 4000) : 0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#d2ccc4"; x.fillRect(0, 0, 640, 480); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.setTransform(1, 0, 0, 1, 0, dy); x.beginPath(); x.moveTo(0, window.__truth(0)); for (let i = 0; i <= 640; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    // 手ぶれの試験: 模様のある背景。肩は 15回/分で呼吸し、画面の全体が 23回/分でゆれる
+    if (location.search.includes("gum=shake")) navigator.mediaDevices.getUserMedia = () => { const t = document.createElement("canvas"); t.width = 720; t.height = 560; const g = t.getContext("2d"); let s = 17; for (let j = 0; j < 560; j += 12) for (let i = 0; i < 720; i += 12) { s = (s * 16807) % 2147483647; const v = 150 + (s % 90); g.fillStyle = "rgb(" + v + "," + v + "," + v + ")"; g.fillRect(i, j, 12, 12); }
+      const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const now = performance.now(), dy = 1.2 * Math.sin((2 * Math.PI * now) / 4000), p = (2 * Math.PI * now * 23) / 60000, hx = 2 * Math.sin(p * 0.7), hy = 3 * Math.sin(p); x.setTransform(1, 0, 0, 1, hx, hy); x.drawImage(t, -40, -40); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.setTransform(1, 0, 0, 1, hx, hy + dy); x.beginPath(); x.moveTo(-20, window.__truth(-20)); for (let i = -20; i <= 660; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(660, 500); x.lineTo(-20, 500); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("seg=fake")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) + 5 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };
     // 鼻翼の試験: 肌の色の模様。全体(頭)が縦に 24回/分、鼻翼のまわりだけが外へ 15回/分で動く。鼻翼は (299.6, 186.4) と (340.4, 186.4)
     if (location.search.includes("gum=nose")) navigator.mediaDevices.getUserMedia = () => {
@@ -695,6 +698,44 @@ try {
     await sleep(800);
     check("S7 計算結果を隠したまま、測定ができる(測定中。案内の文が出る)", (await st()).measuring && /測定中 残り/.test(await text("#guide")) && (await alpha()) === 0, await text("#guide"));
     await click("cancel"); await sleep(500);
+  }
+
+  // ---- 手ぶれの補正(肩だけ) ----
+  {
+    const measureShake = async (gum, on, sec) => {
+      await load("?gum=" + gum + "&fake=1&seg=fake&prep=1&sec=" + sec);
+      await waitFor(`window.__breath2().model && window.__breath2().segReady && document.getElementById("video").videoWidth > 0`, "準備(手ぶれ)");
+      const first = await ev(`({ on: window.__breath2().steady, col: getComputedStyle(document.getElementById("cNowSteady")).display })`);
+      if (on) await ev(`document.getElementById("useSteady").click(); true`);
+      await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+      await waitFor(`window.__breath2().locked && window.__breath2().bands.right && window.__breath2().bands.left && !document.getElementById("measure").disabled`, "固定(手ぶれ)", 15000);
+      await sleep(600); await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(手ぶれ)", 8000);
+      await sleep(2000);
+      return { first, during: await st() };
+    };
+    const a = await measureShake("shake", true, 30);
+    check("SH1 PC では、最初はオフ(列も出ない)。オンにすると、背景の点を追う", !a.first.on && a.first.col === "none" && a.during.shaking?.usable && a.during.shaking.count >= 8 && a.during.shaking.frames > 5, JSON.stringify([a.first, a.during.shaking]));
+    if (process.env.SHOT) fs.writeFileSync(path.join(process.env.SHOT, "shake_measuring.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ)", 60000); await sleep(300);
+    const s = await st(), near = (v, b) => v != null && Math.abs(v - b) <= 1;
+    console.log("   (参考) 補正なし " + JSON.stringify(s.lastShoulders) + " あり " + JSON.stringify(s.lastSteady) + " " + JSON.stringify(s.lastShake));
+    check("SH2 手ぶれ(23回/分)の中の呼吸(15回/分)を、補正ありの左右が 15 ± 1 で出す。補正なしは 23 になる", ["right", "left"].every((k) => near(s.lastSteady[k]?.rough, 15) && near(s.lastShoulders[k]?.rough, 23)), JSON.stringify([s.lastSteady, s.lastShoulders]));
+    const cell = await text("#cNowSteady"), note = await text("#shakeNote");
+    check("SH3 比較の表に、補正なしと並べて「(参考)」で出す。揺れの幅も出す", /^右 1[456]\.\d\(参考\)\n左 1[456]\.\d\(参考\)$/.test(cell) && /^右 2[234]/.test(await text("#cNowSh")) && /揺れの幅 上下 [56]\.\d/.test(note) && (await ev(`getComputedStyle(document.getElementById("cNowSteady")).display`)) !== "none", JSON.stringify([cell, note]));
+    check("SH4 周波数のグラフに、補正なしと補正ありの2本が出る", ["right", "left"].every((k) => s.specLabels[k].length === 2 && /^補正 1[456]/.test(s.specLabels[k][1])), JSON.stringify(s.specLabels));
+    if (process.env.SHOT) {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await ev(`document.getElementById("compare").scrollIntoView(); true`); await sleep(400);
+      fs.writeFileSync(path.join(process.env.SHOT, "shake_phone.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+    const p = await measureShake("shoulder", true, 10);
+    check("SH5 無地の背景では、補正せず、台に置くように伝える。補正なしの測定は続く", p.during.measuring && p.during.measuringShoulders.length === 2 && !p.during.shaking.usable && /スマホを台に置いてください/.test(await text("#measureNote")), JSON.stringify(p.during.shaking) + (await text("#measureNote")));
+    await waitFor(`!window.__breath2().measuring`, "終わり(無地)", 40000); await sleep(300);
+    check("SH6 その時、補正の列は「測れません」", (await text("#cNowSteady")) === "右 測れません\n左 測れません", await text("#cNowSteady"));
+    const off = await measureShake("shake", false, 10);
+    check("SH7 オフの時は、背景を追わない", off.during.measuring && off.during.shaking === null);
+    await click("cancel"); await sleep(300);
   }
 
   // ---- カメラの映す広さ ----

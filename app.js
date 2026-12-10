@@ -12,16 +12,18 @@ import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarT
 import { BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
 import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
+import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSummary, sameAsShake, shakeText, compareSteady } from "./shake.mjs";
 import { noseRegion, createNoseTracker, bridgeRegion, createBridgeTracker } from "./nose.mjs";
 import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, placesText, hiddenParts } from "./places.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M2-12";
+export const VERSION = "M2-13";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
-const WIDE_CAMERA = useWide(PARAMS.get("camera"), matchMedia("(pointer: coarse)").matches);   // スマホでは 4:3 と最小のズーム
+const TOUCH = matchMedia("(pointer: coarse)").matches;   // スマホ、タブレット
+const WIDE_CAMERA = useWide(PARAMS.get("camera"), TOUCH);   // スマホでは 4:3 と最小のズーム
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
@@ -43,7 +45,7 @@ const small = document.createElement("canvas"), sctx = small.getContext("2d", { 
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
 patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { hideDetails: false, use: defaultPlaces(), model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, pose: null, poseText: "姿勢の部品を準備しています", poseFind: null, poseAt: 0, bands: {}, specLabels: {} };
+const state = { hideDetails: false, steady: TOUCH, person: null, use: defaultPlaces(), model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, pose: null, poseText: "姿勢の部品を準備しています", poseFind: null, poseAt: 0, bands: {}, specLabels: {} };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const activeKeys = () => (state.wide ? ["wide"] : KEYS.filter((key) => state.use[key]));   // そのうち、使う枠
@@ -131,8 +133,9 @@ function updateShoulders(now) {
   state.shoulderAt = now;
   const vw = overlay.width, vh = overlay.height, face = !state.wide && state.face ? faceFrame(state.face, vw, vh) : null;
   const mask = face && state.segment && usedSides(state.use).length ? state.segment(video, now) : null;
-  if (!mask) { state.shoulders = null; return; }
+  if (!mask) { state.shoulders = null; state.person = null; return; }
   const person = personMask(mask, { x: face.chin.x - (face.ux * face.fh) / 2, y: face.chin.y - (face.uy * face.fh) / 2 }, vw, vh);
+  state.person = person;   // 手ぶれの補正で、背景の点を選ぶのに使う
   state.shoulders = Object.fromEntries(usedSides(state.use).map((side) => {
     const target = shoulderTarget(state.pose?.find((p) => p.side === side), face), near = target && nearBox(target, face, vw, vh);
     if (near) return [side, findNear(person, grab(near), near, target, face, vw, vh)];
@@ -173,6 +176,12 @@ function drawShoulders(k) {
   }
 }
 
+// 測定中は、手ぶれの補正に使う背景の点を描く
+const SHAKE_COLOR = "#40c4ff";
+function drawShake(k) {
+  for (const p of state.measure?.shake?.tracker.positions() || []) { octx.fillStyle = p.ok ? SHAKE_COLOR : COLORS.lost; octx.beginPath(); octx.arc(p.x, p.y, 3 * k, 0, 2 * Math.PI); octx.fill(); }
+}
+
 // オプションの方法の場所(測定の前は、顔の点の円。測定中は、追っている点。薄い点は、頭の動きを引くための基準)
 function drawExtras(k) {
   for (const kind of EXTRA_KINDS) {
@@ -207,6 +216,13 @@ function grab(box) {
   if (crop.width !== box.w || crop.height !== box.h) { crop.width = box.w; crop.height = box.h; }
   cctx.drawImage(video, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
   return blur(toGray(cctx.getImageData(0, 0, box.w, box.h).data, box.w, box.h), box.w, box.h);
+}
+
+// 映像の全体を、縮めて取る(手ぶれの補正で、背景の動きを見るため)
+function grabSmall({ w, h }) {
+  if (small.width !== w || small.height !== h) { small.width = w; small.height = h; }
+  sctx.drawImage(video, 0, 0, w, h);
+  return toGray(sctx.getImageData(0, 0, w, h).data, w, h);
 }
 
 // 1つの枠の点を、選び直す。点は、枠より少し広く切り出して選ぶ(枠のふちの近くも使える)
@@ -335,7 +351,7 @@ function render() {
     if (area) regions.push({ key, area, box: toBox(area, overlay.width, overlay.height), counts: c });
     lines.push(NAMES[key] + ": " + (c ? c.total + " 個(強 " + c.strong + " / 中 " + c.mid + " / 弱 " + c.weak + " / 見失い " + c.lost + ")" : "—"));
   }
-  if (show) { drawCollar(k); drawShoulders(k); drawBands(k); drawExtras(k); drawPose(k); }
+  if (show) { drawCollar(k); drawShoulders(k); drawBands(k); drawExtras(k); drawPose(k); drawShake(k); }
   if (!state.wide && usesBody(state.use) && !state.lock.locked && !state.measure) drawHeadGuide(k);
   if (!state.wide && activeKeys().length) lines.push(collarText(state.collar));
   if (!state.wide && usedSides(state.use).length) lines.push(shoulderText(state.shoulders) + (state.measure ? "(測定中は更新しません)" : ""), bandText(shownBands(), state.lock.locked), poseText(state.pose), "肩の探し方: " + usedSides(state.use).map((side) => SIDE_NAMES[side] + " " + (!state.shoulders?.[side] ? "—" : state.shoulders[side].target ? "肩の点から(線 " + state.shoulders[side].lines + " 本)" : "今までの方法")).join(" / "));
@@ -449,7 +465,7 @@ const METHOD_NAMES = { result: "点", pyr: "ピラミッド", phase: "位相" };
 // グラフごとの、線にする方法。首と胸骨上窩は3つの方法、右肩と左肩は肩の線
 const SPEC_GRAPHS = {
   ...Object.fromEntries(KEYS.map((key) => [key, { id: key === "neck" ? "specNeck" : "specNotch", series: () => METHODS.map((m) => ({ name: METHOD_NAMES[m.result], color: m.color, avg: state.last?.[key]?.[m.result]?.avg })) }])),
-  ...Object.fromEntries(Object.keys(SIDES).map((side) => [side, { id: side === "right" ? "specRight" : "specLeft", series: () => [{ name: "肩", color: SH_COLOR, avg: state.last?.shoulders?.[side]?.avg }] }])),
+  ...Object.fromEntries(Object.keys(SIDES).map((side) => [side, { id: side === "right" ? "specRight" : "specLeft", series: () => [{ name: "肩", color: SH_COLOR, avg: state.last?.shoulders?.[side]?.avg }, ...(state.last?.steady?.[side]?.avg ? [{ name: "補正", color: SHAKE_COLOR, avg: { ...state.last.steady[side].avg, ok: false } }] : [])] }])),
   ...Object.fromEntries(EXTRA_KINDS.map((kind) => [kind, { id: "spec" + EXTRAS[kind].id, series: () => [{ name: EXTRAS[kind].name, color: EXTRAS[kind].color, avg: state.last?.extras[kind]?.result?.avg }] }])),
 };
 function drawSpectrum(key) {
@@ -479,7 +495,7 @@ function drawSpectrum(key) {
 }
 
 function showCompare() {
-  for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"], ["sine", "cSine"]]) { setText(name + "Sh", compareShoulder(state.last, row)); for (const kind of EXTRA_KINDS) setText(name + EXTRAS[kind].id, compareExtra(state.last, kind, row)); }
+  for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"], ["sine", "cSine"]]) { setText(name + "Sh", compareShoulder(state.last, row)); setText(name + "Steady", compareSteady(state.last, row)); for (const kind of EXTRA_KINDS) setText(name + EXTRAS[kind].id, compareExtra(state.last, kind, row)); }
   for (const method of METHODS) for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"], ["sine", "cSine"]]) setText(name + method.id, compareText(state.last, method.result, row));
 }
 
@@ -499,6 +515,25 @@ function showBreath() {
   $("openPlaces").disabled = $("placeSet").disabled = busy;
   $("measure").hidden = busy; $("cancel").hidden = !busy;
   for (const id of ["pause", "slider", "wide"]) if (busy) $(id).disabled = true;
+}
+
+// 手ぶれの補正(試作。肩だけ)。補正なしの追跡はそのままにして、補正ありを、別に追う
+function startShake(shoulders) {
+  if (!state.steady || !Object.values(shoulders).some((s) => s.usable)) return null;
+  const vw = overlay.width, vh = overlay.height, size = smallSize(vw, vh);
+  const tracker = createShake(grabSmall(size), size.w, size.h, state.person ? backgroundFilter(state.person, size.w, size.h) : () => false, vw / size.w);
+  if (tracker.usable) for (const [side, s] of Object.entries(shoulders)) if (s.usable) { const steady = createSteadyShoulder(shownBand(side), vw, vh, grab); if (steady.usable) s.steady = { tracker: steady, samples: [] }; }
+  return { tracker, size, moves: [] };
+}
+
+// 1コマの背景の動きを求めて、補正ありの肩を追う
+function stepShake(m, t) {
+  const { tracker, size, moves } = m.shake, known = tracker.update(grabSmall(size)), mid = tracker.at(overlay.width / 2, overlay.height / 2);
+  moves.push({ t, ...mid, known });
+  // 顔のずれも、カメラの動きの分を除いて調べる
+  const { neck, notch } = state.areas, shift = (b) => { const d = tracker.at(b.x + b.w / 2, b.y + b.h / 2); return { ...b, x: b.x + d.u, y: b.y + d.v }; };
+  const away = !neck || !notch || boxesShift({ neck: shift(state.lock.fixed.neck), notch: shift(state.lock.fixed.notch) }, { neck, notch }) > LOCK.releaseK;
+  for (const s of Object.values(m.shoulders)) if (s.steady) { const r = s.steady.tracker.update(tracker, known); s.steady.samples.push({ t, ...r, moved: r.moved || away, away }); }
 }
 
 // 固定した2つの枠で、襟の線より上の点を選んで、測り始める
@@ -525,6 +560,7 @@ function startMeasure() {
     return [side, { cut, tracker, count: tracker?.count || 0, usable: !!tracker?.usable, samples: [] }];
   }));
   for (const [side, s] of Object.entries(shoulders)) showShoulder(side, s.count);
+  const shake = startShake(shoulders);
   // オプションの方法は、オンのものだけ追う
   const extras = Object.fromEntries(EXTRA_KINDS.filter(extraOn).map((kind) => [kind, startExtra(kind)]));
   for (const kind of EXTRA_KINDS) showExtra(kind, extras[kind]);
@@ -532,10 +568,12 @@ function startMeasure() {
     setText("measureNote", used.length ? "襟の線より上の点が少なくて、測れません(" + used.map((k) => FRAMES[k].label + " " + boxes[k].count + " 個").join("、") + ")。つまみを右へ動かすか、光を当ててください" : "選んだ位置に、追える模様や肩の線が足りなくて、測れません。光を当てるか、ほかの位置も選んでください");
     state.sels = {}; return;
   }
-  state.measure = { boxes, shoulders, extras, t0: null, shownAt: 0, turn: 0, warning, lastFrame: performance.now() };
+  const warnings = [warning, shake && !shake.tracker.usable ? shakeText(shake.tracker) : ""].filter(Boolean).join("。");
+  state.measure = { boxes, shoulders, extras, shake, t0: null, shownAt: 0, turn: 0, warning: warnings, lastFrame: performance.now() };
   state.last = null;
   for (const key of Object.keys(SPEC_GRAPHS)) drawSpectrum(key);
-  setText("measureNote", warning);
+  setText("shakeNote", shake ? shakeText(shake.tracker) : "");
+  setText("measureNote", warnings);
 }
 
 function endMeasure() {
@@ -569,6 +607,7 @@ function measureFrame(now) {
     if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
     state.sels[key].points = b.tracker.positions();
   }
+  if (m.shake?.tracker.usable) stepShake(m, t);
   for (const s of Object.values(m.shoulders)) {
     if (!s.usable) continue;
     const r = s.tracker.update(grab(s.cut));
@@ -592,7 +631,7 @@ function measureFrame(now) {
 
 // 終わりの計算。1つずつ計算して、そのたびに画面を描き直す。途中で中止されたら、やめる
 async function finishMeasure(m) {
-  const used = Object.keys(m.boxes), sides = Object.keys(m.shoulders), steps = [...used.flatMap((key) => KINDS.map((kind) => [key, kind])), ...sides.map((side) => [side, "shoulder"]), ...Object.keys(m.extras).map((name) => [name, "extra"])], done = { keys: used, sides, shoulders: {}, extras: {} };
+  const used = Object.keys(m.boxes), sides = Object.keys(m.shoulders), steps = [...used.flatMap((key) => KINDS.map((kind) => [key, kind])), ...sides.map((side) => [side, "shoulder"]), ...Object.keys(m.extras).map((name) => [name, "extra"])], done = { keys: used, sides, shoulders: {}, steady: {}, shake: null, extras: {} };
   for (const key of used) done[key] = { count: m.boxes[key].count, result: null, pyr: null, phase: null };
   for (let i = 0; i < steps.length; i++) {
     setText("measureNote", "計算しています(" + (i + 1) + " / " + steps.length + ")。少し画面が止まることがあります");
@@ -605,6 +644,7 @@ async function finishMeasure(m) {
       showExtra(key, n, r);
     } else if (kind === "shoulder") {
       const s = m.shoulders[key], r = (done.shoulders[key] = s.usable ? analyze(s.samples, { ...BR, keys: ["y"], average: true }) : null);
+      done.steady[key] = s.steady ? analyze(s.steady.samples, { ...BR, keys: ["y"], average: true }) : null;
       showShoulder(key, s.count, r);
     } else if (kind === "wave") {
       const r = (done[key].result = b.usable ? analyze(b.samples, { ...BR, average: true }) : null);
@@ -614,6 +654,7 @@ async function finishMeasure(m) {
       drawWave(key, r, kind); showWaveNote(key, IMAGE_METHODS[kind].text(b[kind].total, r), kind);
     }
   }
+  if (m.shake) { const { count, usable } = m.shake.tracker; done.shake = { count, usable, ...(usable ? shakeSummary(m.shake.moves) : {}) }; setText("shakeNote", shakeText(done.shake, sameAsShake(done))); }
   state.last = done; endMeasure();
   for (const key of Object.keys(SPEC_GRAPHS)) drawSpectrum(key);
   setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
@@ -729,7 +770,11 @@ for (const group of new Set(PLACES.map((p) => p.group))) {
 }
 $("openPlaces").addEventListener("click", () => $("places").showModal());
 $("closePlaces").addEventListener("click", () => $("places").close());
-$("resetPlaces").addEventListener("click", () => { setPlaces(defaultPlaces()); render(); });
+$("resetPlaces").addEventListener("click", () => { setPlaces(defaultPlaces()); setSteady(TOUCH); render(); });
+// 手ぶれの補正は、計算が増えるので、最初はスマホだけオン。選んだ状態は覚えない
+function setSteady(on) { state.steady = on; $("useSteady").checked = on; document.body.classList.toggle("shake-off", !on); }
+$("useSteady").addEventListener("change", () => setSteady($("useSteady").checked));
+setSteady(TOUCH);
 $("places").addEventListener("click", (e) => { if (e.target === $("places")) $("places").close(); });   // 窓の外を押しても、閉じる
 
 const extraNow = (kind) => { const n = state.measure?.extras[kind]; return n ? { count: n.count, refs: n.refs, samples: n.samples.length } : null; };
@@ -745,6 +790,7 @@ window.__breath2 = () => ({
   use: { ...state.use }, measuringShoulders: state.measure && Object.keys(state.measure.shoulders), useNose: state.use.nose, nose: extraNow("nose"), lastNose: extraLast("nose"),
   useBridge: state.use.bridge, bridge: extraNow("bridge"), lastBridge: extraLast("bridge"),
   specLabels: JSON.parse(JSON.stringify(state.specLabels)),
+  steady: state.steady, shaking: state.measure?.shake ? { count: state.measure.shake.tracker.count, usable: state.measure.shake.tracker.usable, frames: state.measure.shake.moves.length } : null, lastShake: state.last?.shake ?? null, lastSteady: state.last && Object.fromEntries(Object.entries(state.last.steady).map(([side, r]) => [side, r && { ok: r.ok, rough: r.rough, reason: r.reason, frames: state.last.shake.frames }])),
   lastShoulders: state.last && Object.fromEntries(Object.entries(state.last.shoulders).map(([side, r]) => [side, r && { ok: r.ok, bpm: r.bpm, rough: r.rough, reason: r.reason, tracked: r.quality.tracked }])),
   last: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, rough: state.last[k].result?.rough ?? null, sine: state.last[k].result?.sine?.rough ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),

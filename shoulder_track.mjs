@@ -81,9 +81,9 @@ const median = (a) => { if (!a.length) return 0; const s = [...a].sort((p, q) =>
 // update の返り値の y は「最初のコマからの、上下のずれ」(画素。下が正)
 export function createShoulderTracker(band, box, gray, opt = SH_TRACK) {
   const w = box.w, h = box.h, n = Math.max(4, Math.round(band.half));
-  const columns = band.line.map((p) => {
+  const columns = band.line.map((p, index) => {
     const x = Math.round(p.x - box.x), cy = p.y - box.y, tpl = x >= 0 && x < w ? template(gray, w, h, x, cy, n, opt) : null;
-    return tpl && { x, tpl, y0: cy, base: 0, d: 0, y: 0, ok: true };
+    return tpl && { x, index, tpl, y0: cy, base: 0, d: 0, y: 0, ok: true };
   }).filter(Boolean);
   const N = columns.length;
   function update(frame) {
@@ -106,5 +106,6 @@ export function createShoulderTracker(band, box, gray, opt = SH_TRACK) {
     }
     return { y, ok, moved: mostlyLost || jumped, jumped, mostlyLost, lost };
   }
-  return { count: N, usable: N >= opt.minColumns, update };
+  // columns: 追う列の、最初の位置(映像の画素)と、帯の線の何番目か
+  return { count: N, usable: N >= opt.minColumns, update, columns: columns.map((c) => ({ x: c.x + box.x, y: c.y0 + box.y, index: c.index })) };
 }
