@@ -73,6 +73,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `
     window.__face = null;
+    if (location.protocol === "http:" && !location.search.includes("keep=1")) localStorage.clear();   // 測る位置の設定を、試験ごとに最初に戻す
     if (location.search.includes("fake=1")) window.__FACE_FAKE__ = { detectForVideo() { return { faceLandmarks: window.__face ? [window.__face] : [] }; } };
     if (location.search.includes("gum=breath")) navigator.mediaDevices.getUserMedia = () => {
       // 肌の色の模様(上)と青い服の模様(下)が、縦に 15回/分で ±0.8 画素ゆれる映像
@@ -424,7 +425,7 @@ try {
     const off0 = await hidden();
     await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻翼オフ)", 8000); await sleep(1000);
     const offRun = await st();
-    check("NS4 最初はオフで、鼻翼の欄は全部隠れ、測定しても鼻翼を追わない。測定中は切り替えられない", !offRun.useNose && offRun.nose === null && offRun.measure.neck.samples > 3 && /^(\d+)\/\1$/.test(off0) && (await ev(`document.getElementById("useNose").disabled`)), off0 + JSON.stringify(offRun.nose));
+    check("NS4 最初はオフで、鼻翼の欄は全部隠れ、測定しても鼻翼を追わない。測定中は切り替えられない", !offRun.useNose && offRun.nose === null && offRun.measure.neck.samples > 3 && /^(\d+)\/\1$/.test(off0) && (await ev(`document.getElementById("openPlaces").disabled && document.getElementById("useNose").matches(":disabled")`)), off0 + JSON.stringify(offRun.nose));
     await waitFor(`!window.__breath2().measuring`, "終わり(鼻翼オフ)", 60000);
     const offEnd = await st();
     check("NS5 オフのまま、最後まで測れる(首の結果が出て、鼻翼の結果はない)", offEnd.last?.neck.ok && !offEnd.lastNose, JSON.stringify(offEnd.lastNose));
@@ -478,7 +479,7 @@ try {
     await setFace({ cx: 320, top: 50, h: 220, w: 170 });
     const hiddenF = () => ev(`[...document.querySelectorAll(".fouropt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".fouropt").length`);
     const off = await hiddenF();
-    await ev(`document.getElementById("useFour").click(); true`); await sleep(300);
+    await ev(`["useTop","useChin","useFaceRight","useFaceLeft"].forEach((id) => document.getElementById(id).click()); true`); await sleep(300);
     const on = await st();
     check("FP1 最初はオフで欄が隠れ、オンにすると出る。ほかのオプションはオフのまま", /^([1-9]\d*)\/\1$/.test(off) && /^0\//.test(await hiddenF()) && on.useFour && !on.useNose && !on.useBridge, off);
     await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(4点)", 10000);
@@ -493,6 +494,48 @@ try {
       fs.writeFileSync(path.join(process.env.SHOT, "four_pc.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
       await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
     }
+  }
+
+  // ---- 測る位置を選ぶ別窓 ----
+  {
+    const vis = (cls) => ev(`[...document.querySelectorAll(".${cls}")].filter((e) => getComputedStyle(e).display !== "none").length`);
+    const set = (want) => ev(`(() => { const u = window.__breath2().use, w = ${JSON.stringify(want)}; for (const k of Object.keys(u)) if (u[k] !== w.includes(k)) document.getElementById("use" + k[0].toUpperCase() + k.slice(1)).click(); return window.__breath2().use; })()`);
+    const shot = async (name, width, height, mobile) => { if (!process.env.SHOT) return; await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await sleep(400); fs.writeFileSync(path.join(process.env.SHOT, name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false }); };
+    const ready = `window.__breath2().locked && !document.getElementById("measure").disabled`;
+    await load("?gum=nose&fake=1&prep=1&sec=28");
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(別窓)");
+    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
+    await click("openPlaces"); await sleep(200);
+    check("PL1 ボタンで別窓が開き、10か所のチェックが出る。最初は、首、胸骨上窩、右肩、左肩", (await ev(`document.getElementById("places").open && document.querySelectorAll("#placeSet input").length`)) === 10 && (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩", await text("#placesNow"));
+    await shot("places_pc", 1200, 900, false); await shot("places_phone", 390, 844, true);
+    await set([]); await sleep(400);
+    check("PL2 1つも選ばないと、測定できず、案内が出る", /1つ以上選んで/.test(await text("#guide")) && (await ev(`document.getElementById("measure").disabled`)) && !(await st()).locked, await text("#guide"));
+    await set(["chin", "faceLeft"]); await click("closePlaces"); await sleep(300);
+    check("PL3 選んだ位置の欄だけが残り、別窓が閉じる", !(await ev(`document.getElementById("places").open`)) && (await vis("neckopt")) === 0 && (await vis("notchopt")) === 0 && (await vis("boxopt")) === 0 && (await vis("shrightopt")) === 0 && (await vis("shoulderopt")) === 0 && (await vis("fouropt")) > 5, await text("#placesNow"));
+    // 顔を近づけて、首の枠が画面の外でも、顔だけなら測れる
+    await setFace({ cx: 320, top: 30, h: 435, w: 330 });
+    await waitFor(ready, "固定(顔だけ)", 10000);
+    check("PL4 顔だけの時は、首が画面の外でも固定できる。首の枠と点は作らない", Object.keys((await st()).regions).length === 0 && /位置を固定しました/.test(await text("#guide")), await text("#guide"));
+    await setFace({ cx: 320, top: 50, h: 220, w: 170 }); await sleep(1500); await waitFor(ready, "固定(顔だけ2)", 10000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(顔だけ)", 8000); await sleep(1500);
+    const mid = await st();
+    check("PL5 選んだ2か所だけを追う(首、胸骨上窩、肩は追わない)", Object.keys(mid.measure).length === 0 && mid.measuringShoulders.length === 0 && mid.four.count >= 6 && mid.four.count <= 24 && mid.four.samples > 5, JSON.stringify([mid.measure, mid.four]));
+    await waitFor(`!window.__breath2().measuring`, "終わり(顔だけ)", 60000);
+    const got = await st();
+    check("PL6 選んだ2か所だけの結果が出る", got.lastFour.ok && Math.abs(got.lastFour.bpm - 24) <= 1 && /。あご 2[345]\.\d \/ 左 2[345]\.\d\(参考\)$/.test(await text("#brFourNote")) && got.specLabels.four.length === 3 && (await text("#cNowWave")) === "—" && (await text("#cNowSh")) === "—" && /測定が終わりました$/.test(await text("#measureNote")), JSON.stringify([got.lastFour, got.specLabels.four]) + (await text("#brFourNote")) + (await text("#measureNote")));
+    await load("?gum=nose&fake=1&prep=1&sec=10&keep=1");
+    check("PL7 開き直しても、選んだ位置を覚えている", (await text("#placesNow")) === "測る位置: あご、顔の左端", await text("#placesNow"));
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(首だけ)");
+    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
+    await set(["neck"]); await waitFor(ready, "固定(首だけ)", 10000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(首だけ)", 8000); await sleep(1000);
+    const neck = await st();
+    check("PL8 首だけを選ぶと、首だけを追う", Object.keys(neck.measure).join() === "neck" && neck.four === null && neck.measuringShoulders.length === 0 && Object.keys(neck.regions).join() === "neck", JSON.stringify(neck.measure));
+    await waitFor(`!window.__breath2().measuring`, "終わり(首だけ)", 40000);
+    check("PL9 首だけの結果が出て、表に上窩は出ない", Object.keys((await st()).last).join() === "neck" && /^首 [^上]*$/.test(await text("#cNowWave")), await text("#cNowWave"));
+    await click("openPlaces"); await click("resetPlaces"); await sleep(200);
+    check("PL10 「最初の設定に戻す」で、元の4か所に戻る", (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩");
+    await click("closePlaces");
   }
 
   // ---- 映像を、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策) ----

@@ -107,14 +107,14 @@ export function shoulderWaveText(count, result = null) {
 export const EXTRA_TEXT = {
   nose: { head: (n) => "鼻翼の点 " + n.count + " 個 / 基準の点(鼻すじと頬)" + n.refs + " 個", need: "鼻翼 " + NOSE.minAla + " 個、基準 " + NOSE.minRef + " 個以上が必要", short: (n) => "鼻翼の点 " + n.count + " 個" },
   bridge: { head: (n) => "鼻すじの点 " + n.count + " 個", need: BRIDGE.minPoints + " 個以上が必要", short: (n) => "鼻すじの点 " + n.count + " 個" },
-  four: { head: (n) => "顔の4点のまわりの模様の点 " + n.count + " 個", need: FOUR.minSpots + " か所以上で、" + FOUR.minSpot + " 個ずつ必要", short: (n) => "模様の点 " + n.count + " 個" },
+  four: { head: (n) => "選んだ顔の点のまわりの模様の点 " + n.count + " 個", need: "選んだ場所のうち " + FOUR.minSpots + " か所以上(1か所だけ選んだ時は、そこ)で、" + FOUR.minSpot + " 個ずつ必要", short: (n) => "模様の点 " + n.count + " 個" },
 };
 const extraWhy = (n) => (!n.found ? "顔が小さすぎるか、画面からはみ出しています" : "点が少なすぎます(" + EXTRA_TEXT[n.kind].need + ")。" + EXTRA_TEXT[n.kind].head(n));
 // 鼻先と、鼻すじの上の方の、上下の差。いつも参考。動きが小さすぎるか、そろわない時は、数字を出さない
 export const nodText = (r) => "鼻先との差: " + (r && r.reason !== "none" && r.rough != null ? r.rough.toFixed(1) + "(参考)" : "はっきりしません");
 
 // 顔の4点の、場所ごとの回数(スペクトル平均の山。参考)。spots: 場所ごとの結果
-export const spotsText = (spots) => SPOTS.map(([key, name]) => name + " " + (spots?.[key]?.avg?.rough != null ? spots[key].avg.rough.toFixed(1) : "—")).join(" / ") + "(参考)";
+export const spotsText = (spots, chosen) => SPOTS.filter(([key]) => !chosen || chosen.includes(key)).map(([key, name]) => name + " " + (spots?.[key]?.avg?.rough != null ? spots[key].avg.rough.toFixed(1) : "—")).join(" / ") + "(参考)";
 
 // 波形の欄の説明(測定していなければ n は null)
 export function extraWaveText(n, result = null) {
@@ -133,7 +133,7 @@ export function extraWaveText(n, result = null) {
 export function extraResultText(entry) {
   if (!entry) return { main: "—", note: "" };
   if (!entry.result) return { main: "測れません", note: extraWhy(entry) };
-  return { main: rateLabel(entry.result), note: (entry.result.ok ? "" : "理由: " + entry.result.message + "。") + EXTRA_TEXT[entry.kind].short(entry) + (entry.kind === "bridge" ? "。" + nodText(entry.nod) : entry.kind === "four" ? "。" + spotsText(entry.spots) : "") };
+  return { main: rateLabel(entry.result), note: (entry.result.ok ? "" : "理由: " + entry.result.message + "。") + EXTRA_TEXT[entry.kind].short(entry) + (entry.kind === "bridge" ? "。" + nodText(entry.nod) : entry.kind === "four" ? "。" + spotsText(entry.spots, entry.chosen) : "") };
 }
 
 // 比較の表の1マス。オフで測った時も「—」
@@ -152,21 +152,21 @@ export function peakLabel(name, avg) {
 // 比較の表の「肩の線」の1マス(右と左の2行)
 export function compareShoulder(last, row) {
   if (!last) return "—";
-  return Object.keys(SIDE_NAMES).map((side) => {
+  return (last.sides || Object.keys(SIDE_NAMES)).map((side) => {   // sides: 測った肩
     const result = last.shoulders?.[side], r = row === "now" ? result : result?.[row];
     return SIDE_NAMES[side] + " " + (result ? rateLabel(r) : "測れません");
-  }).join("\n");
+  }).join("\n") || "—";
 }
 
 // 比較の表の1マス(首と上窩の2行)。last: 測定の結果(なければ null)。method: 方法の名前。
 // row: "now"(今の判定)、"avg"(スペクトル平均)、"sine"(正弦波フィット)
 export function compareText(last, method, row) {
   if (!last) return "—";
-  return KEYS.map((key) => {
+  return (last.keys || KEYS).map((key) => {   // keys: 測った枠
     const result = last[key]?.[method], r = row === "now" ? result : result?.[row];
     // 平均の判定と正弦波フィットには波がないので、rough の有無だけで決まる
     return (key === "neck" ? "首 " : "上窩 ") + (result ? rateLabel(r) : "測れません");
-  }).join("\n");
+  }).join("\n") || "—";
 }
 
 // 1つの枠の結果を、画面の文にする。entry: { count, result }

@@ -122,11 +122,15 @@ export function stepLock(prev, areas, now, opt = LOCK) {
 }
 
 // 案内の文(いちばん大事なものを1つ)。regions: [{ key, area, box, counts }]
-export function guideText({ modelReady, hasFace, regions, paused, locked = false }) {
+// faceOnly: 首と胸骨上窩の枠を使わない時(肩や顔だけで測る時)
+export function guideText({ modelReady, hasFace, regions, paused, locked = false, faceOnly = false }) {
   if (paused) return "止めています。「再開」で、続けます";
   if (!modelReady) return "顔の部品を準備しています";
+  if (locked && faceOnly) return "位置を固定しました。大きく動くと、解除します";
   if (locked) return "枠を固定しました。大きく動くと、解除します";
+  if (!hasFace && faceOnly) return "顔が見つかりません。測る位置が映るように、正面を向いてください";
   if (!hasFace) return "顔が見つかりません。顔から鎖骨まで映るように、はなれて、正面を向いてください";
+  if (faceOnly) return "0.5秒ほど動かないでいると、位置を固定します";
   if (!regions?.length) return "枠の位置を計算しています";
   const out = regions.find((r) => !r.area || r.area.visible < 0.7);
   if (out) return NAMES[out.key] + "が画面の外です。少し下を映すか、はなれてください";
@@ -135,6 +139,7 @@ export function guideText({ modelReady, hasFace, regions, paused, locked = false
   const few = regions.find((r) => !r.counts || r.counts.total < (r.key === "wide" ? MIN_POINTS : MIN_BOX_POINTS));
   if (few) return NAMES[few.key] + "の点が少ないです。横から光を当てるか、つまみを右へ動かしてください";
   if (regions[0].key === "wide") return "首のあたりに、点が " + regions[0].counts.total + " 個あります";
+  if (regions.length === 1) return NAMES[regions[0].key] + "を表示しています。0.5秒ほど動かないでいると、固定します";
   return "2つの枠を表示しています。0.5秒ほど動かないでいると、固定します";
 }
 

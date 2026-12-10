@@ -33,5 +33,9 @@ for (const [bpm, amp] of [[12, 0.5], [18, 0.1]]) for (const dir of ["dy", "dx"])
   const flat = new Float32Array(box.w * box.h).fill(120);
   check("Q4 模様がない時は、測らない", !createFourTracker(region, flat).usable);
 }
+{
+  const r1 = fourRegion(face, 1280, 720, undefined, ["chin"]), g = blur(tex.render(r1.box.w, r1.box.h), r1.box.w, r1.box.h), t = createFourTracker(r1, g);
+  check("Q5 1か所だけ選ぶと、そこだけを追う。選ばない時は、測らない", r1.circles.length === 1 && t.usable && t.spots.join() === "chin" && fourRegion(face, 1280, 720, undefined, []) === null, t.spots.join() + " " + t.count);
+}
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

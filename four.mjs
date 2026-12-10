@@ -8,26 +8,26 @@ export const FOUR = {        // ★ すべて仮の値。長さは「顔の幅�
   r: 0.08,                   // 追う円の半径
   minWidth: 60,              // 顔の幅がこれより狭い(画素)と、測らない
   minScore: 0.2, perSpot: 12, minSpot: 3,   // 1か所で追う模様の点の数。minSpot より少ない所は使わない
-  minSpots: 2,               // 使える所がこれより少ないと、測らない
+  minSpots: 2,               // 使える所がこれより少ないと、測らない(1か所だけ選んだ時は、1か所でよい)
 };
 export const SPOTS = [["top", "額"], ["chin", "あご"], ["right", "右"], ["left", "左"]];   // 右と左は、本人の右と左
 const IDS = { top: FACE.forehead, chin: FACE.chin, right: FACE.sideA, left: FACE.sideB };
 const PAD = 14;
 
-// 4つの円と、それぞれの切り出す四角(box の中の位置)。顔が小さい時や、画面からはみ出す時は null
-export function fourRegion(lm, vw, vh, opt = FOUR) {
-  if (!lm || Object.values(IDS).some((i) => !lm[i])) return null;
+// 選んだ点(keys)の円と、切り出す四角。顔が小さい時や、画面からはみ出す時は null
+export function fourRegion(lm, vw, vh, opt = FOUR, keys = Object.keys(IDS)) {
+  if (!lm || !keys.length || Object.values(IDS).some((i) => !lm[i])) return null;
   const at = (i) => ({ x: lm[i].x * vw, y: lm[i].y * vh }), p = Object.fromEntries(Object.entries(IDS).map(([k, i]) => [k, at(i)]));
   const width = Math.hypot(p.left.x - p.right.x, p.left.y - p.right.y);
   if (!(width >= opt.minWidth)) return null;
   const c = { x: (p.top.x + p.chin.x) / 2, y: (p.top.y + p.chin.y) / 2 }, r = opt.r * width;
-  const circles = SPOTS.map(([key]) => { const dx = c.x - p[key].x, dy = c.y - p[key].y, k = (opt.inward * width) / (Math.hypot(dx, dy) || 1); return { key, x: p[key].x + dx * k, y: p[key].y + dy * k, r }; });
+  const circles = SPOTS.filter(([key]) => keys.includes(key)).map(([key]) => { const dx = c.x - p[key].x, dy = c.y - p[key].y, k = (opt.inward * width) / (Math.hypot(dx, dy) || 1); return { key, x: p[key].x + dx * k, y: p[key].y + dy * k, r }; });
   const x0 = Math.floor(Math.min(...circles.map((q) => q.x)) - r - PAD), y0 = Math.floor(Math.min(...circles.map((q) => q.y)) - r - PAD);
   const x1 = Math.ceil(Math.max(...circles.map((q) => q.x)) + r + PAD), y1 = Math.ceil(Math.max(...circles.map((q) => q.y)) + r + PAD);
   return x0 < 0 || y0 < 0 || x1 > vw || y1 > vh ? null : { circles, width, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
 }
 
-// update の返り値の x, y, ok は、4か所の模様の点を、つなげて並べたもの(最初のコマからのずれ。画素)
+// update の返り値の x, y, ok は、選んだ場所の模様の点を、つなげて並べたもの(最初のコマからのずれ。画素)
 export function createFourTracker(region, gray, opt = FOUR) {
   const { box } = region, half = Math.max(5, Math.min(10, Math.round(region.width * 0.045)));
   const spots = region.circles.map((c) => {
@@ -49,7 +49,7 @@ export function createFourTracker(region, gray, opt = FOUR) {
     return { x, y, ok, jumped, mostlyLost, moved: jumped || mostlyLost };
   }
   const positions = () => spots.flatMap((s) => s.tracker.positions().map((p) => ({ x: box.x + s.x + p.x, y: box.y + s.y + p.y, ok: p.ok, ref: false })));
-  return { count, spots: spots.map((s) => s.key), ranges, usable: spots.length >= opt.minSpots, update, positions };
+  return { count, spots: spots.map((s) => s.key), ranges, usable: spots.length >= Math.min(opt.minSpots, region.circles.length), update, positions };
 }
 
 // 1か所だけの記録を取り出す

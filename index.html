@@ -18,7 +18,7 @@
 <body class="nose-off bridge-off four-off">
   <header>
     <h1>呼吸数の測定</h1>
-    <p class="note">首と胸骨上窩の2つの枠で呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
+    <p class="note">首、胸骨上窩、肩、顔の動きで呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
   </header>
   <main>
     <section class="left">
@@ -28,6 +28,8 @@
         <canvas id="overlay"></canvas>
       </div>
       <button id="details" type="button" class="sub" aria-pressed="false">計算結果を隠す</button>
+      <button id="openPlaces" type="button" class="sub">測る位置を選ぶ</button>
+      <p id="placesNow" class="note"></p>
       <p id="status">カメラを準備しています</p>
       <div id="waves" class="detail">
       <h2 class="wave four fouropt">顔の4点の波形(まとめた動き)</h2>
@@ -39,30 +41,30 @@
       <h2 class="wave nose noseopt">鼻翼の波形(上 = 広がる向きの目安)</h2>
       <p id="waveNoseNote" class="note noseopt"></p>
       <canvas id="waveNose" class="noseopt" width="900" height="130"></canvas>
-      <h2 class="wave neck">首の波形(点の動き)</h2>
-      <p id="waveNeckNote" class="note"></p>
-      <canvas id="waveNeck" width="900" height="130"></canvas>
-      <h2 class="wave neck">首の波形(ピラミッド)</h2>
-      <p id="pyrNeckNote" class="note"></p>
-      <canvas id="pyrNeck" width="900" height="130"></canvas>
-      <h2 class="wave neck">首の波形(位相)</h2>
-      <p id="phaseNeckNote" class="note"></p>
-      <canvas id="phaseNeck" width="900" height="130"></canvas>
-      <h2 class="wave notch">胸骨上窩の波形(点の動き)</h2>
-      <p id="waveNotchNote" class="note"></p>
-      <canvas id="waveNotch" width="900" height="130"></canvas>
-      <h2 class="wave notch">胸骨上窩の波形(ピラミッド)</h2>
-      <p id="pyrNotchNote" class="note"></p>
-      <canvas id="pyrNotch" width="900" height="130"></canvas>
-      <h2 class="wave notch">胸骨上窩の波形(位相)</h2>
-      <p id="phaseNotchNote" class="note"></p>
-      <canvas id="phaseNotch" width="900" height="130"></canvas>
-      <h2 class="wave shoulder">右肩の波形(肩の線)</h2>
-      <p id="shRightNote" class="note"></p>
-      <canvas id="shRight" width="900" height="130"></canvas>
-      <h2 class="wave shoulder">左肩の波形(肩の線)</h2>
-      <p id="shLeftNote" class="note"></p>
-      <canvas id="shLeft" width="900" height="130"></canvas>
+      <h2 class="wave neck neckopt">首の波形(点の動き)</h2>
+      <p id="waveNeckNote" class="note neckopt"></p>
+      <canvas id="waveNeck" class="neckopt" width="900" height="130"></canvas>
+      <h2 class="wave neck neckopt">首の波形(ピラミッド)</h2>
+      <p id="pyrNeckNote" class="note neckopt"></p>
+      <canvas id="pyrNeck" class="neckopt" width="900" height="130"></canvas>
+      <h2 class="wave neck neckopt">首の波形(位相)</h2>
+      <p id="phaseNeckNote" class="note neckopt"></p>
+      <canvas id="phaseNeck" class="neckopt" width="900" height="130"></canvas>
+      <h2 class="wave notch notchopt">胸骨上窩の波形(点の動き)</h2>
+      <p id="waveNotchNote" class="note notchopt"></p>
+      <canvas id="waveNotch" class="notchopt" width="900" height="130"></canvas>
+      <h2 class="wave notch notchopt">胸骨上窩の波形(ピラミッド)</h2>
+      <p id="pyrNotchNote" class="note notchopt"></p>
+      <canvas id="pyrNotch" class="notchopt" width="900" height="130"></canvas>
+      <h2 class="wave notch notchopt">胸骨上窩の波形(位相)</h2>
+      <p id="phaseNotchNote" class="note notchopt"></p>
+      <canvas id="phaseNotch" class="notchopt" width="900" height="130"></canvas>
+      <h2 class="wave shoulder shrightopt">右肩の波形(肩の線)</h2>
+      <p id="shRightNote" class="note shrightopt"></p>
+      <canvas id="shRight" class="shrightopt" width="900" height="130"></canvas>
+      <h2 class="wave shoulder shleftopt">左肩の波形(肩の線)</h2>
+      <p id="shLeftNote" class="note shleftopt"></p>
+      <canvas id="shLeft" class="shleftopt" width="900" height="130"></canvas>
       </div>
     </section>
     <section class="right">
@@ -73,8 +75,8 @@
       </div>
       <p id="measureNote" class="note">枠が固定されると、測定を始められます。ボタンを押すと、5秒の準備の後に測ります。</p>
       <div id="breath" class="cards">
-        <div class="card neck"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
-        <div class="card notch"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
+        <div class="card neck neckopt"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
+        <div class="card notch notchopt"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
         <div class="card four fouropt"><span>顔の4点の呼吸数</span><b id="brFour">—</b><small id="brFourNote"></small></div>
         <div class="card bridge bridgeopt"><span>鼻すじの呼吸数</span><b id="brBridge">—</b><small id="brBridgeNote"></small></div>
         <div class="card nose noseopt"><span>鼻翼の呼吸数</span><b id="brNose">—</b><small id="brNoseNote"></small></div>
@@ -82,11 +84,11 @@
       <div id="compare" class="panel detail">
         <p class="head">方法の比較(回/分。測定の後に出ます)</p>
         <table>
-          <thead><tr><th></th><th>点の動き</th><th>ピラミッド</th><th>位相</th><th>肩の線</th><th class="fouropt">顔の4点</th><th class="bridgeopt">鼻すじ</th><th class="noseopt">鼻翼</th></tr></thead>
+          <thead><tr><th></th><th class="boxopt">点の動き</th><th class="boxopt">ピラミッド</th><th class="boxopt">位相</th><th class="shoulderopt">肩の線</th><th class="fouropt">顔の4点</th><th class="bridgeopt">鼻すじ</th><th class="noseopt">鼻翼</th></tr></thead>
           <tbody>
-            <tr><th>今の判定</th><td id="cNowWave"></td><td id="cNowPyr"></td><td id="cNowPhase"></td><td id="cNowSh"></td><td id="cNowFour" class="fouropt"></td><td id="cNowBridge" class="bridgeopt"></td><td id="cNowNose" class="noseopt"></td></tr>
-            <tr><th>スペクトル平均</th><td id="cAvgWave"></td><td id="cAvgPyr"></td><td id="cAvgPhase"></td><td id="cAvgSh"></td><td id="cAvgFour" class="fouropt"></td><td id="cAvgBridge" class="bridgeopt"></td><td id="cAvgNose" class="noseopt"></td></tr>
-            <tr><th>正弦波フィット</th><td id="cSineWave"></td><td id="cSinePyr"></td><td id="cSinePhase"></td><td id="cSineSh"></td><td id="cSineFour" class="fouropt"></td><td id="cSineBridge" class="bridgeopt"></td><td id="cSineNose" class="noseopt"></td></tr>
+            <tr><th>今の判定</th><td id="cNowWave" class="boxopt"></td><td id="cNowPyr" class="boxopt"></td><td id="cNowPhase" class="boxopt"></td><td id="cNowSh" class="shoulderopt"></td><td id="cNowFour" class="fouropt"></td><td id="cNowBridge" class="bridgeopt"></td><td id="cNowNose" class="noseopt"></td></tr>
+            <tr><th>スペクトル平均</th><td id="cAvgWave" class="boxopt"></td><td id="cAvgPyr" class="boxopt"></td><td id="cAvgPhase" class="boxopt"></td><td id="cAvgSh" class="shoulderopt"></td><td id="cAvgFour" class="fouropt"></td><td id="cAvgBridge" class="bridgeopt"></td><td id="cAvgNose" class="noseopt"></td></tr>
+            <tr><th>正弦波フィット</th><td id="cSineWave" class="boxopt"></td><td id="cSinePyr" class="boxopt"></td><td id="cSinePhase" class="boxopt"></td><td id="cSineSh" class="shoulderopt"></td><td id="cSineFour" class="fouropt"></td><td id="cSineBridge" class="bridgeopt"></td><td id="cSineNose" class="noseopt"></td></tr>
           </tbody>
         </table>
         <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数で、▼ の数値(回/分と Hz)がいちばん高い山です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。黄緑 = 肩の線。<span class="bridgeopt">青緑 = 鼻すじ。</span><span class="noseopt">薄紫 = 鼻翼。</span></p>
@@ -96,37 +98,34 @@
         <canvas id="specBridge" class="bridgeopt" width="600" height="160"></canvas>
         <p class="spec nose noseopt">鼻翼</p>
         <canvas id="specNose" class="noseopt" width="600" height="160"></canvas>
-        <p class="spec neck">首</p>
-        <canvas id="specNeck" width="600" height="200"></canvas>
-        <p class="spec notch">胸骨上窩</p>
-        <canvas id="specNotch" width="600" height="200"></canvas>
-        <p class="spec shoulder">右肩</p>
-        <canvas id="specRight" width="600" height="160"></canvas>
-        <p class="spec shoulder">左肩</p>
-        <canvas id="specLeft" width="600" height="160"></canvas>
+        <p class="spec neck neckopt">首</p>
+        <canvas id="specNeck" class="neckopt" width="600" height="200"></canvas>
+        <p class="spec notch notchopt">胸骨上窩</p>
+        <canvas id="specNotch" class="notchopt" width="600" height="200"></canvas>
+        <p class="spec shoulder shrightopt">右肩</p>
+        <canvas id="specRight" class="shrightopt" width="600" height="160"></canvas>
+        <p class="spec shoulder shleftopt">左肩</p>
+        <canvas id="specLeft" class="shleftopt" width="600" height="160"></canvas>
       </div>
       <div id="skin" class="cards detail">
-        <div class="card neck"><span>首の肌</span><b id="skinNeck">—</b><small id="skinNeckNote"></small></div>
-        <div class="card notch"><span>胸骨上窩の肌</span><b id="skinNotch">—</b><small id="skinNotchNote"></small></div>
+        <div class="card neck neckopt"><span>首の肌</span><b id="skinNeck">—</b><small id="skinNeckNote"></small></div>
+        <div class="card notch notchopt"><span>胸骨上窩の肌</span><b id="skinNotch">—</b><small id="skinNotchNote"></small></div>
       </div>
       <button id="pause" type="button" disabled>止める</button>
       <div class="panel detail">
         <p id="counts">点: —</p>
         <label class="check"><input id="wide" type="checkbox">首のあたり全体の点を見る(S1 の画面)</label>
-        <label class="check"><input id="useFour" type="checkbox">顔の4点(額・あご・左右)の動きでも測る(試作)</label>
-        <label class="check"><input id="useBridge" type="checkbox">鼻すじ〜鼻先の上下の動きでも測る(試作)</label>
-        <label class="check"><input id="useNose" type="checkbox">鼻翼(小鼻)の動きでも測る(試作)</label>
         <ul class="legend">
           <li><span class="dot strong"></span>強い模様</li>
           <li><span class="dot mid"></span>中くらい</li>
           <li><span class="dot weak"></span>弱い模様</li>
           <li><span class="cross">×</span>見失った点</li>
-          <li><span class="frame neck"></span>首の枠</li>
-          <li><span class="frame notch"></span>胸骨上窩の枠</li>
+          <li class="neckopt"><span class="frame neck"></span>首の枠</li>
+          <li class="notchopt"><span class="frame notch"></span>胸骨上窩の枠</li>
           <li><span class="dot face"></span>顔の点(目印)</li>
-          <li><span class="line"></span>襟の線</li>
-          <li><span class="line shoulder"></span>肩の線</li>
-          <li class="fouropt"><span class="dot four"></span>顔の4点の追う所</li>
+          <li class="boxopt"><span class="line"></span>襟の線</li>
+          <li class="shoulderopt"><span class="line shoulder"></span>肩の線</li>
+          <li class="fouropt"><span class="dot four"></span>顔の点の追う所</li>
           <li class="bridgeopt"><span class="dot bridge"></span>鼻すじ</li>
           <li class="noseopt"><span class="dot nose"></span>鼻翼</li>
         </ul>
@@ -143,12 +142,19 @@
         <li>顔から鎖骨まで映る距離(目安 60〜80cm)で、正面を向きます。襟を開けます。</li>
         <li>光を、斜め横から当てると、点の出方が変わります。</li>
         <li>弱くしすぎると、映像のざらつきも点になります。</li>
-        <li>水色の線は、上が肌の色で、下がそうでない境目です。<b>点線</b>は条件に合わない参考の線で、間違っていることがあります。</li>
-        <li>右の「首の肌」「胸骨上窩の肌」は、枠の中で、襟の線より上にある面積の割合です(色は使いません)。</li>
-        <li><b>黄緑の線</b>は肩の上の線です。点線は参考です。肩が映るように、少し離れて座ります。測定中は更新しません。線のまわりの<b>黄緑の帯</b>が肩の領域で、枠が固定されると一緒に固定されます。測定では、帯の中の境目の上下の動きからも回数を出します。</li>
+        <li class="boxopt">水色の線は、上が肌の色で、下がそうでない境目です。<b>点線</b>は条件に合わない参考の線で、間違っていることがあります。</li>
+        <li class="boxopt">右の「首の肌」「胸骨上窩の肌」は、枠の中で、襟の線より上にある面積の割合です(色は使いません)。</li>
+        <li class="shoulderopt"><b>黄緑の線</b>は肩の上の線です。点線は参考です。肩が映るように、少し離れて座ります。測定中は更新しません。線のまわりの<b>黄緑の帯</b>が肩の領域で、枠が固定されると一緒に固定されます。測定では、帯の中の境目の上下の動きからも回数を出します。</li>
       </ul>
     </section>
   </main>
+  <dialog id="places" aria-labelledby="placesTitle">
+    <h2 id="placesTitle">測る位置を選ぶ</h2>
+    <p class="note">チェックした位置だけを測ります。右と左は、本人の右と左です。「顔の4点」と「鼻」は試作です。</p>
+    <fieldset id="placeSet"></fieldset>
+    <button id="closePlaces" type="button">閉じる</button>
+    <button id="resetPlaces" type="button" class="sub">最初の設定に戻す</button>
+  </dialog>
   <footer><span id="version"></span></footer>
   <script type="module" src="app.js"></script>
 </body>
