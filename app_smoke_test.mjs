@@ -530,30 +530,6 @@ try {
     }
   }
 
-  // ---- 顔の4点の測定(映像は、全体が縦に 24回/分でゆれる) ----
-  {
-    await load("?gum=nose&fake=1&prep=1&sec=28");
-    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(4点)");
-    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
-    const hiddenF = () => ev(`[...document.querySelectorAll(".fouropt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".fouropt").length`);
-    const off = await hiddenF();
-    await ev(`["useTop","useChin","useFaceRight","useFaceLeft"].forEach((id) => document.getElementById(id).click()); true`); await sleep(300);
-    const on = await st();
-    check("FP1 最初はオフで欄が隠れ、オンにすると出る。ほかのオプションはオフのまま", /^([1-9]\d*)\/\1$/.test(off) && /^0\//.test(await hiddenF()) && on.useFour && !on.useNose && !on.useBridge, off);
-    await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(4点)", 10000);
-    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(4点)", 8000); await sleep(14000);
-    const mid = await st(), cream = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 240 && Math.abs(d[i + 1] - 224) < 12 && Math.abs(d[i + 2] - 178) < 15) n++; return n; })()`);
-    check("FP2 測定中に、4か所の点を追い、点と途中の波形を描く", mid.four?.count >= 12 && mid.four.samples > 20 && (await cream("overlay")) > 30 && (await cream("waveFour")) > 200, JSON.stringify(mid.four));
-    await waitFor(`!window.__breath2().measuring`, "終わり(4点)", 60000);
-    const got = await st(), labels = got.specLabels.four || [];
-    check("FP3 24 ± 1 回/分。カードと表に出て、グラフに全体と4か所の回/分と Hz が出る", got.lastFour.ok && Math.abs(got.lastFour.bpm - 24) <= 1 && /額 2[345]\.\d \/ あご 2[345]\.\d \/ 右 2[345]\.\d \/ 左 2[345]\.\d\(参考\)/.test(await text("#brFourNote")) && /^2[345]\.\d\(判定\)$/.test(await text("#cNowFour")) && labels.length === 5 && labels.every((l) => /2[345]\.\d回\/分\(0\.(39|4\d) Hz\)/.test(l)), JSON.stringify([got.lastFour, labels]) + (await text("#brFourNote")));
-    if (process.env.SHOT) {
-      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1500, deviceScaleFactor: 1, mobile: false }); await sleep(500);
-      fs.writeFileSync(path.join(process.env.SHOT, "four_pc.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
-      await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
-    }
-  }
-
   // ---- 測る位置を選ぶ別窓 ----
   {
     const vis = (cls) => ev(`[...document.querySelectorAll(".${cls}")].filter((e) => getComputedStyle(e).display !== "none").length`);
@@ -564,12 +540,12 @@ try {
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(別窓)");
     await setFace({ cx: 320, top: 50, h: 220, w: 170 });
     await click("openPlaces"); await sleep(200);
-    check("PL1 ボタンで別窓が開き、10か所のチェックが出る。最初は、首、胸骨上窩、右肩、左肩", (await ev(`document.getElementById("places").open && document.querySelectorAll("#placeSet input").length`)) === 10 && (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩", await text("#placesNow"));
+    check("PL1 ボタンで別窓が開き、6か所のチェックが出る。最初は、首、胸骨上窩、右肩、左肩", (await ev(`document.getElementById("places").open && document.querySelectorAll("#placeSet input").length`)) === 6 && (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩", await text("#placesNow"));
     await shot("places_pc", 1200, 900, false); await shot("places_phone", 390, 844, true);
     await set([]); await sleep(400);
     check("PL2 1つも選ばないと、測定できず、案内が出る", /1つ以上選んで/.test(await text("#guide")) && (await ev(`document.getElementById("measure").disabled`)) && !(await st()).locked, await text("#guide"));
-    await set(["chin", "faceLeft"]); await click("closePlaces"); await sleep(300);
-    check("PL3 選んだ位置の欄だけが残り、別窓が閉じる", !(await ev(`document.getElementById("places").open`)) && (await vis("neckopt")) === 0 && (await vis("notchopt")) === 0 && (await vis("boxopt")) === 0 && (await vis("shrightopt")) === 0 && (await vis("shoulderopt")) === 0 && (await vis("fouropt")) > 5, await text("#placesNow"));
+    await set(["bridge"]); await click("closePlaces"); await sleep(300);
+    check("PL3 選んだ位置の欄だけが残り、別窓が閉じる", !(await ev(`document.getElementById("places").open`)) && (await vis("neckopt")) === 0 && (await vis("notchopt")) === 0 && (await vis("boxopt")) === 0 && (await vis("shrightopt")) === 0 && (await vis("shoulderopt")) === 0 && (await vis("bridgeopt")) > 5, await text("#placesNow"));
     // 顔を近づけて、首の枠が画面の外でも、顔だけなら測れる
     await setFace({ cx: 320, top: 30, h: 435, w: 330 });
     await waitFor(ready, "固定(顔だけ)", 10000);
@@ -577,18 +553,18 @@ try {
     await setFace({ cx: 320, top: 50, h: 220, w: 170 }); await sleep(1500); await waitFor(ready, "固定(顔だけ2)", 10000);
     await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(顔だけ)", 8000); await sleep(1500);
     const mid = await st();
-    check("PL5 選んだ2か所だけを追う(首、胸骨上窩、肩は追わない)", Object.keys(mid.measure).length === 0 && mid.measuringShoulders.length === 0 && mid.four.count >= 6 && mid.four.count <= 24 && mid.four.samples > 5, JSON.stringify([mid.measure, mid.four]));
+    check("PL5 選んだ鼻すじだけを追う(首、胸骨上窩、肩は追わない)", Object.keys(mid.measure).length === 0 && mid.measuringShoulders.length === 0 && mid.bridge.count >= 5 && mid.bridge.samples > 5 && mid.nose === null, JSON.stringify([mid.measure, mid.bridge]));
     await waitFor(`!window.__breath2().measuring`, "終わり(顔だけ)", 60000);
     const got = await st();
-    check("PL6 選んだ2か所だけの結果が出る", got.lastFour.ok && Math.abs(got.lastFour.bpm - 24) <= 1 && /。あご 2[345]\.\d \/ 左 2[345]\.\d\(参考\)$/.test(await text("#brFourNote")) && got.specLabels.four.length === 3 && (await text("#cNowWave")) === "—" && (await text("#cNowSh")) === "—" && /測定が終わりました$/.test(await text("#measureNote")), JSON.stringify([got.lastFour, got.specLabels.four]) + (await text("#brFourNote")) + (await text("#measureNote")));
+    check("PL6 選んだ鼻すじだけの結果が出る", got.lastBridge.ok && Math.abs(got.lastBridge.bpm - 24) <= 1 && got.specLabels.bridge.length === 1 && (await text("#cNowWave")) === "—" && (await text("#cNowSh")) === "—" && /測定が終わりました$/.test(await text("#measureNote")), JSON.stringify([got.lastBridge, got.specLabels.bridge]) + (await text("#measureNote")));
     await load("?gum=nose&fake=1&prep=1&sec=10&keep=1");
-    check("PL7 開き直しても、選んだ位置を覚えている", (await text("#placesNow")) === "測る位置: あご、顔の左端", await text("#placesNow"));
+    check("PL7 開き直しても、選んだ位置を覚えている", (await text("#placesNow")) === "測る位置: 鼻すじ〜鼻先", await text("#placesNow"));
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(首だけ)");
     await setFace({ cx: 320, top: 50, h: 220, w: 170 });
     await set(["neck"]); await waitFor(ready, "固定(首だけ)", 10000);
     await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(首だけ)", 8000); await sleep(1000);
     const neck = await st();
-    check("PL8 首だけを選ぶと、首だけを追う", Object.keys(neck.measure).join() === "neck" && neck.four === null && neck.measuringShoulders.length === 0 && Object.keys(neck.regions).join() === "neck", JSON.stringify(neck.measure));
+    check("PL8 首だけを選ぶと、首だけを追う", Object.keys(neck.measure).join() === "neck" && neck.bridge === null && neck.measuringShoulders.length === 0 && Object.keys(neck.regions).join() === "neck", JSON.stringify(neck.measure));
     await waitFor(`!window.__breath2().measuring`, "終わり(首だけ)", 40000);
     check("PL9 首だけの結果が出て、表に上窩は出ない", Object.keys((await st()).last).join() === "neck" && /^首 [^上]*$/.test(await text("#cNowWave")), await text("#cNowWave"));
     await click("openPlaces"); await click("resetPlaces"); await sleep(200);

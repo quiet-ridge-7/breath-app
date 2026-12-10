@@ -15,10 +15,10 @@
   <meta name="apple-mobile-web-app-title" content="呼吸数の測定">
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="nose-off bridge-off four-off">
+<body class="nose-off bridge-off">
   <header>
     <h1>呼吸数の測定</h1>
-    <p class="note">首、胸骨上窩、肩、顔の動きで呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
+    <p class="note">首、胸骨上窩、肩、鼻の動きで呼吸を測る方法を調べる試作です。診断には使えません。映像は保存も送信もしません。</p>
   </header>
   <main>
     <section class="left">
@@ -32,9 +32,6 @@
       <p id="placesNow" class="note"></p>
       <p id="status">カメラを準備しています</p>
       <div id="waves" class="detail">
-      <h2 class="wave four fouropt">顔の4点の波形(まとめた動き)</h2>
-      <p id="waveFourNote" class="note fouropt"></p>
-      <canvas id="waveFour" class="fouropt" width="900" height="130"></canvas>
       <h2 class="wave bridge bridgeopt">鼻すじの波形(上下の動き)</h2>
       <p id="waveBridgeNote" class="note bridgeopt"></p>
       <canvas id="waveBridge" class="bridgeopt" width="900" height="130"></canvas>
@@ -77,23 +74,20 @@
       <div id="breath" class="cards">
         <div class="card neck neckopt"><span>首の呼吸数</span><b id="brNeck">—</b><small id="brNeckNote"></small></div>
         <div class="card notch notchopt"><span>胸骨上窩の呼吸数</span><b id="brNotch">—</b><small id="brNotchNote"></small></div>
-        <div class="card four fouropt"><span>顔の4点の呼吸数</span><b id="brFour">—</b><small id="brFourNote"></small></div>
         <div class="card bridge bridgeopt"><span>鼻すじの呼吸数</span><b id="brBridge">—</b><small id="brBridgeNote"></small></div>
         <div class="card nose noseopt"><span>鼻翼の呼吸数</span><b id="brNose">—</b><small id="brNoseNote"></small></div>
       </div>
       <div id="compare" class="panel detail">
         <p class="head">方法の比較(回/分。測定の後に出ます)</p>
         <table>
-          <thead><tr><th></th><th class="boxopt">点の動き</th><th class="boxopt">ピラミッド</th><th class="boxopt">位相</th><th class="shoulderopt">肩の線</th><th class="fouropt">顔の4点</th><th class="bridgeopt">鼻すじ</th><th class="noseopt">鼻翼</th></tr></thead>
+          <thead><tr><th></th><th class="boxopt">点の動き</th><th class="boxopt">ピラミッド</th><th class="boxopt">位相</th><th class="shoulderopt">肩の線</th><th class="bridgeopt">鼻すじ</th><th class="noseopt">鼻翼</th></tr></thead>
           <tbody>
-            <tr><th>今の判定</th><td id="cNowWave" class="boxopt"></td><td id="cNowPyr" class="boxopt"></td><td id="cNowPhase" class="boxopt"></td><td id="cNowSh" class="shoulderopt"></td><td id="cNowFour" class="fouropt"></td><td id="cNowBridge" class="bridgeopt"></td><td id="cNowNose" class="noseopt"></td></tr>
-            <tr><th>スペクトル平均</th><td id="cAvgWave" class="boxopt"></td><td id="cAvgPyr" class="boxopt"></td><td id="cAvgPhase" class="boxopt"></td><td id="cAvgSh" class="shoulderopt"></td><td id="cAvgFour" class="fouropt"></td><td id="cAvgBridge" class="bridgeopt"></td><td id="cAvgNose" class="noseopt"></td></tr>
-            <tr><th>正弦波フィット</th><td id="cSineWave" class="boxopt"></td><td id="cSinePyr" class="boxopt"></td><td id="cSinePhase" class="boxopt"></td><td id="cSineSh" class="shoulderopt"></td><td id="cSineFour" class="fouropt"></td><td id="cSineBridge" class="bridgeopt"></td><td id="cSineNose" class="noseopt"></td></tr>
+            <tr><th>今の判定</th><td id="cNowWave" class="boxopt"></td><td id="cNowPyr" class="boxopt"></td><td id="cNowPhase" class="boxopt"></td><td id="cNowSh" class="shoulderopt"></td><td id="cNowBridge" class="bridgeopt"></td><td id="cNowNose" class="noseopt"></td></tr>
+            <tr><th>スペクトル平均</th><td id="cAvgWave" class="boxopt"></td><td id="cAvgPyr" class="boxopt"></td><td id="cAvgPhase" class="boxopt"></td><td id="cAvgSh" class="shoulderopt"></td><td id="cAvgBridge" class="bridgeopt"></td><td id="cAvgNose" class="noseopt"></td></tr>
+            <tr><th>正弦波フィット</th><td id="cSineWave" class="boxopt"></td><td id="cSinePyr" class="boxopt"></td><td id="cSinePhase" class="boxopt"></td><td id="cSineSh" class="shoulderopt"></td><td id="cSineBridge" class="bridgeopt"></td><td id="cSineNose" class="noseopt"></td></tr>
           </tbody>
         </table>
         <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数で、▼ の数値(回/分と Hz)がいちばん高い山です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。黄緑 = 肩の線。<span class="bridgeopt">青緑 = 鼻すじ。</span><span class="noseopt">薄紫 = 鼻翼。</span></p>
-        <p class="spec four fouropt">顔の4点(薄い橙 = 全体、青 = 額、橙 = あご、緑 = 右、桃色 = 左)</p>
-        <canvas id="specFour" class="fouropt" width="600" height="280"></canvas>
         <p class="spec bridge bridgeopt">鼻すじ</p>
         <canvas id="specBridge" class="bridgeopt" width="600" height="160"></canvas>
         <p class="spec nose noseopt">鼻翼</p>
@@ -126,7 +120,6 @@
           <li class="boxopt"><span class="line"></span>襟の線</li>
           <li class="shoulderopt"><span class="line shoulder"></span>肩の線</li>
           <li class="shoulderopt"><span class="dot pose"></span>姿勢の部品の点(大きい点が肩)</li>
-          <li class="fouropt"><span class="dot four"></span>顔の点の追う所</li>
           <li class="bridgeopt"><span class="dot bridge"></span>鼻すじ</li>
           <li class="noseopt"><span class="dot nose"></span>鼻翼</li>
         </ul>
@@ -137,7 +130,6 @@
         <p id="threshold" class="note"></p>
       </div>
       <ul class="tips detail">
-        <li class="fouropt"><b>顔の4点(薄い橙)</b>は、呼吸に合わせた頭の小さな動き(上下と左右)を見ます。カメラを台に置き(手に持たない)、頭を背もたれや壁につけずに測ります。前髪や横の髪が円にかからないようにします。呼吸と関係のない頭の揺れとは、区別できません。</li>
         <li class="bridgeopt"><b>鼻すじ(青緑)</b>は、呼吸に合わせた頭の小さな上下を見ます。カメラを台に置き(手に持たない)、頭を背もたれや壁につけずに測ります。呼吸と関係のない頭の揺れとは、区別できません。</li>
         <li class="noseopt"><b>鼻翼(薄紫)</b>で測る時は、鼻で呼吸します。首が画面に残る範囲で、できるだけ近づき、鼻に光を当てます。マスクは外します。静かな呼吸では、鼻翼がほとんど動かず、測れないことがあります。</li>
         <li>顔から鎖骨まで映る距離(目安 60〜80cm)で、正面を向きます。襟を開けます。</li>
@@ -152,7 +144,7 @@
   </main>
   <dialog id="places" aria-labelledby="placesTitle">
     <h2 id="placesTitle">測る位置を選ぶ</h2>
-    <p class="note">チェックした位置だけを測ります。右と左は、本人の右と左です。「顔の4点」と「鼻」は試作です。</p>
+    <p class="note">チェックした位置だけを測ります。右と左は、本人の右と左です。「鼻」は試作です。</p>
     <fieldset id="placeSet"></fieldset>
     <button id="closePlaces" type="button">閉じる</button>
     <button id="resetPlaces" type="button" class="sub">最初の設定に戻す</button>
