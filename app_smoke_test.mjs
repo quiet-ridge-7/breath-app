@@ -2,6 +2,7 @@
 //   偽のカメラ = まだら模様(画面の左半分は濃い模様、右半分は、ごく薄い模様)
 //   A. 本物の顔の部品が読み込めて、動くか(偽の映像には顔が無い)
 //   B. 作り物の顔の点(?fake=1)で、範囲と特徴点の表示を確かめる
+//   PERSON=<人物の写真> を付けると、その写真を映像にして、本物の部品3つも試す(写真は保存しない)
 //   実行: node app_smoke_test.mjs     ポート: 8790(静的サーバ)、9347(Edge の遠隔操作)
 import http from "node:http";
 import fs from "node:fs";
@@ -23,6 +24,7 @@ const check = (name, cond, detail = "") => { console.log((cond ? "OK " : "NG ") 
 
 const server = http.createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (name === "/__person" && process.env.PERSON) { res.writeHead(200, { "Content-Type": "image/jpeg" }); res.end(fs.readFileSync(process.env.PERSON)); return; }
   const file = path.join(ROOT, name === "/" ? "index.html" : name);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end("not found"); return; }
   res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
@@ -94,6 +96,8 @@ try {
       const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d");
       const draw = () => { const now = performance.now(), dy = 0.8 * Math.sin((2 * Math.PI * now) / 2500), f = 0.6 * Math.sin((2 * Math.PI * now) / 4000); x.drawImage(t, -10, dy - 10); for (const [cx, side] of [[299.6, -1], [340.4, 1]]) { x.save(); x.beginPath(); x.arc(cx, 186.4 + dy, 15, 0, 2 * Math.PI); x.clip(); x.drawImage(t, side * f - 10, dy - 10); x.restore(); } };
       draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    if (location.search.includes("pose=fake")) window.__POSE_FAKE__ = () => (window.__noBody ? null : Array.from({ length: 33 }, (_, i) => (i === 11 ? { x: 450 / 640, y: 330 / 480, visibility: 0.95 } : i === 12 ? { x: 190 / 640, y: 330 / 480, visibility: 0.3 } : { x: 0.5, y: 0.3, visibility: i === 0 ? 0.9 : 0 })));
+    if (location.search.includes("gum=person")) navigator.mediaDevices.getUserMedia = async () => { const i = new Image(); i.src = "/__person"; await i.decode(); const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"), w = (480 * i.width) / i.height; const draw = () => { x.fillStyle = "#888"; x.fillRect(0, 0, 640, 480); x.drawImage(i, 320 - w / 2, 0, w, 480); }; draw(); setInterval(draw, 33); return c.captureStream(30); };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -391,6 +395,42 @@ try {
   check("H5 本物の切り分けの部品が読み込めて、動き、結果が表示される", /肩の線: 右 .+ \/ 左 .+/.test(await text("#counts")), await text("#counts"));
   console.log("   (参考: 描いた絵に対する本物の部品の結果) " + (await text("#counts")).split("\n").pop());
 
+  }
+
+  // ---- 姿勢の点 ----
+  {
+    await load("?gum=shoulder&fake=1&seg=fake&pose=fake&prep=1&sec=10");
+    await waitFor(`window.__breath2().poseReady && document.getElementById("video").videoWidth > 0`, "準備(姿勢)");
+    await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+    await waitFor(`window.__breath2().pose?.length === 3 && window.__breath2().bands.left`, "姿勢の点", 10000);
+    const pixel = (x, y) => ev(`Array.from(document.getElementById("overlay").getContext("2d").getImageData(${x}, ${y}, 1, 1).data).join()`);
+    check("PO1 左肩(見える)は塗った点、右肩(自信が低い)は塗らない点。文にも出る", (await pixel(450, 330)) === "255,64,129,255" && (await pixel(190, 330)) !== "255,64,129,255" && /姿勢の点: 右肩 見え具合 30% \/ 左肩 見え具合 95%/.test(await text("#counts")), (await pixel(450, 330)) + " / " + (await pixel(190, 330)) + " " + (await text("#counts")));
+    await waitFor(`!document.getElementById("measure").disabled`, "固定(姿勢)", 8000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "測定(姿勢)", 8000);
+    const at = (await st()).poseAt; await sleep(1200);
+    check("PO2 測定中は、姿勢の点を調べない", (await st()).measuring && (await st()).poseAt === at);
+    await click("cancel"); await ev(`window.__noBody = true`); await sleep(800);
+    check("PO3 体が見つからない時は、点が消えて、そのことが出る", (await st()).pose?.length === 0 && /体が見つかりません/.test(await text("#counts")), await text("#counts"));
+    await ev(`window.__noBody = false; document.getElementById("useShRight").click(); document.getElementById("useShLeft").click(); true`); await sleep(800);
+    check("PO4 肩を1つも選ばない時は、姿勢の部品を動かさない", (await st()).pose === null && !/姿勢の点/.test(await text("#counts")), await text("#counts"));
+    await ev(`document.getElementById("useShRight").click(); document.getElementById("useShLeft").click(); true`);
+    await load("?gum=shoulder&fake=1&pose=real");
+    await waitFor(`/姿勢の部品の準備ができました|姿勢の部品の準備に失敗/.test(document.getElementById("status").textContent)`, "本物の姿勢の部品", 60000);
+    await waitFor(`Array.isArray(window.__breath2().pose)`, "本物の姿勢の部品の結果", 20000);
+    check("PO5 本物の姿勢の部品が読み込めて、動く", /姿勢の部品の準備ができました/.test(await text("#status")), await text("#status"));
+    if (process.env.PERSON) {
+      await load("?gum=person");
+      await waitFor(`window.__breath2().poseReady`, "本物の部品3つ", 90000);
+      await waitFor(`window.__breath2().pose?.filter((p) => p.side).length === 2 && window.__breath2().shoulders`, "写真の人の肩の点", 30000); await sleep(1500);
+      const s = await st(), sh = Object.fromEntries(s.pose.filter((p) => p.side).map((p) => [p.side, p]));
+      check("PO6 人物の写真で、本物の部品が左右の肩の点を出す(本人の右肩は映像の左側)", sh.right.sure && sh.left.sure && sh.right.x < sh.left.x, JSON.stringify(sh));
+      console.log("   (参考) " + JSON.stringify(sh) + "\n   " + (await text("#counts")).split("\n").slice(-3).join("\n   "));
+      if (process.env.SHOT) {
+        await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1100, deviceScaleFactor: 1, mobile: false }); await sleep(700);
+        fs.writeFileSync(path.join(process.env.SHOT, "pose_person.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+        await send("Emulation.clearDeviceMetricsOverride"); await sleep(300);
+      }
+    }
   }
 
   // ---- 肩の動きの測定 ----

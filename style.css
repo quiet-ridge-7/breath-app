@@ -41,6 +41,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dot.mid { background: var(--mid); }
 .dot.weak { background: var(--weak); }
 .dot.face { background: #fff; }
+.dot.pose { background: #ff4081; }
 .dot.four { background: #ffe0b2; }
 .dot.bridge { background: #80cbc4; }
 .dot.nose { background: #b39dff; }
