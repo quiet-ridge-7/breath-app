@@ -428,6 +428,12 @@ try {
     const bad = await st(), far = (side) => Math.max(...bad.shoulders[side].points.map((p) => Math.abs(p.y - (300 + Math.max(0, Math.abs(p.x - 320) - 60) * 0.35))));
     const mids = bad.bands.left.line.map((p) => p.x), ends = [Math.min(...mids), Math.max(...mids)];
     check("PO7 切り分けが肩を 60 画素上に間違えても、肩の点がある左肩は境目に合う(4 画素以内)。帯は肩の点(450)より内側だけ。自信が低い右肩は今までの方法", far("left") <= 4 && ends[1] <= 450 && ends[1] >= 444 && ends[0] >= 406 && ends[0] <= 414 && far("right") > 30 && /肩の探し方: 右 今までの方法 \/ 左 肩の点から\(線 [1-9]\d* 本\)/.test(await text("#counts")), JSON.stringify([far("left"), far("right"), ends]) + (await text("#counts")));
+    await load("?gum=shoulder&fake=1&seg=fake&pose=fake&prep=1&sec=10");
+    await waitFor(`window.__breath2().poseReady && document.getElementById("video").videoWidth > 0`, "準備(あごが下がった時)");
+    await setFace({ cx: 320, top: 195, h: 160, w: 120 });   // あごは 355。左肩の線(約 315〜325)より下
+    await waitFor(`window.__breath2().shoulders?.left?.target`, "肩の線(あごが下がった時)", 10000); await sleep(800);
+    const low = (await st()).shoulders.left;
+    check("PO9 あごが肩の線より下がっても、肩の線に合う(4 画素以内、実線)", low.sure && low.target.top < 300 && Math.max(...low.points.map((p) => Math.abs(p.y - (300 + Math.max(0, Math.abs(p.x - 320) - 60) * 0.35)))) <= 4, JSON.stringify(low));
     await load("?gum=shoulder&move=1&fake=1&seg=fake&pose=fake&prep=1&sec=28");
     await waitFor(`window.__breath2().poseReady && document.getElementById("video").videoWidth > 0`, "準備(内側の帯の測定)");
     await setFace({ cx: 320, top: 73, h: 160, w: 120 });

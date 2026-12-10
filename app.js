@@ -16,7 +16,7 @@ import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, place
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M2-10";
+export const VERSION = "M2-11";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -121,7 +121,7 @@ function drawPose(k) {
   }
 }
 
-// 肩の線を調べる。肩の点が信頼できる側は、あごから肩の点までの高さの線のうち、中間に一番近い線を使う。そうでない側は、切り分けの部品でおおよその位置を決める
+// 肩の線を調べる。肩の点が信頼できる側は、肩の点からあごの上までの線のうち、肩の点とあごの中間に一番近い線を使う。そうでない側は、切り分けの部品でおおよその位置を決める
 function updateShoulders(now) {
   state.shoulderAt = now;
   const vw = overlay.width, vh = overlay.height, face = !state.wide && state.face ? faceFrame(state.face, vw, vh) : null;
