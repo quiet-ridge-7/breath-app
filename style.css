@@ -5,6 +5,8 @@ header, main, footer { max-width: 1180px; margin: 0 auto; }
 h1 { font-size: 20px; margin: 14px 0 0; }
 .note, .tips, footer { color: var(--sub); font-size: 13px; }
 .note { margin: 4px 0 10px; }
+#cameraSwap { display: inline-block; padding: 6px 0; color: var(--blue); }
+#cameraSwap[hidden] { display: none; }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 16px; }
 main > section { min-width: 0; }
 #stage { position: relative; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }

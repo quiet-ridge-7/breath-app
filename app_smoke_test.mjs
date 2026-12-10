@@ -101,6 +101,8 @@ try {
     if (location.search.includes("seg=bad")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) - 60 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };   // 肩を 60 画素上に間違える
     if (location.search.includes("pose=fake")) window.__POSE_FAKE__ = () => (window.__noBody ? null : Array.from({ length: 33 }, (_, i) => (i === 11 ? { x: 450 / 640, y: 416 / 480, visibility: 0.95 } : i === 12 ? { x: 190 / 640, y: 330 / 480, visibility: 0.3 } : { x: 0.5, y: 0.3, visibility: i === 0 ? 0.9 : 0 })));
     if (location.search.includes("gum=person")) navigator.mediaDevices.getUserMedia = async () => { const i = new Image(); i.src = "/__person"; await i.decode(); const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"), w = (480 * i.width) / i.height; const draw = () => { x.fillStyle = "#888"; x.fillRect(0, 0, 640, 480); x.drawImage(i, 320 - w / 2, 0, w, 480); }; draw(); setInterval(draw, 33); return c.captureStream(30); };
+    // スマホの内側カメラのまね(縦の 4:3 か 16:9、ズームは 1〜4 で、今は 2)。頼まれた内容を覚える
+    if (location.search.includes("gum=phone")) navigator.mediaDevices.getUserMedia = async (c) => { window.__asked = c.video; const k = document.createElement("canvas"); k.width = 720; k.height = c.video.height.ideal === 960 ? 960 : 1280; const x = k.getContext("2d"); const draw = () => { x.fillStyle = "#777"; x.fillRect(0, 0, 720, 1280); }; draw(); setInterval(draw, 33); const s = k.captureStream(30), t = s.getVideoTracks()[0]; let zoom = 2; t.getCapabilities = () => ({ zoom: { min: 1, max: 4 } }); t.getSettings = () => ({ zoom }); t.applyConstraints = async (a) => { zoom = a.advanced[0].zoom; }; return s; };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -693,6 +695,24 @@ try {
     await sleep(800);
     check("S7 計算結果を隠したまま、測定ができる(測定中。案内の文が出る)", (await st()).measuring && /測定中 残り/.test(await text("#guide")) && (await alpha()) === 0, await text("#guide"));
     await click("cancel"); await sleep(500);
+  }
+
+  // ---- カメラの映す広さ ----
+  {
+    const open = async (q) => { await load(q); await waitFor(`/映像: /.test(document.getElementById("cameraInfo").textContent)`, "映像の大きさ " + q); await sleep(300); return ev(`({ info: document.getElementById("cameraInfo").textContent, asked: window.__asked, swap: document.getElementById("cameraSwap").hidden ? null : document.getElementById("cameraSwap").getAttribute("href"), over: document.documentElement.scrollWidth })`); };
+    const pc = await open("?gum=phone&fake=1");
+    check("CW1 PC では、今までどおり 16:9 を頼み、ズームは変えず、見比べのリンクも出ない", pc.asked.height.ideal === 720 && !pc.asked.facingMode && pc.info === "映像: 720 × 1280(16:9)" && pc.swap === null, JSON.stringify(pc));
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    const phone = await open("?gum=phone&fake=1");
+    check("CW2 スマホでは、内側カメラの 4:3 を頼み、ズームを最小にして、大きさと範囲を出す", phone.asked.height.ideal === 960 && phone.asked.facingMode.ideal === "user" && phone.info === "映像: 720 × 960(4:3) / ズーム: 今 1(範囲 1〜4)" && phone.swap === "?camera=old" && phone.over <= 390, JSON.stringify(phone));
+    const old = await open("?gum=phone&fake=1&camera=old");
+    check("CW3 ?camera=old では、前の映し方になり、戻すリンクが出る", old.asked.height.ideal === 720 && old.swap === "?camera=wide", JSON.stringify(old));
+    const real = await open("?fake=1");
+    check("CW4 ブラウザーのカメラの機能(偽のカメラ)でも、4:3 の頼みが通って、映る", /^映像: \d+ × \d+\(4:3\) \/ ズーム: /.test(real.info), JSON.stringify(real));
+    if (process.env.SHOT) { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(process.env.SHOT, "camera.png"), Buffer.from(s.result.data, "base64")); }
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   }
 
   await load("?gum=deny&fake=1");

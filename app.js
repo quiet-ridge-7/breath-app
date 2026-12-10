@@ -1,4 +1,5 @@
 // app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / shoulder / measure / breath / pyramid / phase / shoulder_track / nose / pose。
+import { OLD_VIDEO, WIDE_VIDEO, useWide, widestZoom, cameraText } from "./camera.mjs";
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { createSelfieSegmenter } from "./segment_setup.mjs";
 import { createPose } from "./pose_setup.mjs";
@@ -16,10 +17,11 @@ import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, place
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M2-11";
+export const VERSION = "M2-12";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
+const WIDE_CAMERA = useWide(PARAMS.get("camera"), matchMedia("(pointer: coarse)").matches);   // スマホでは 4:3 と最小のズーム
 const POINTS = { ...TR, maxPoints: 150, grid: 14, minDist: 6 };   // 追跡の設定(点を多めに、細かく散らす)
 const DEFAULT_MIN_SCORE = 0.6;
 const RESELECT_MS = 3000, DETECT_MS = 100, FACE_HOLD_MS = 500, COLLAR_MS = 150, COLLAR_HOLD_MS = 500;
@@ -49,16 +51,19 @@ const shown = (key) => (state.lock.locked ? state.lock.fixed[key] : state.areas[
 const showStatus = () => { $("status").textContent = state.camera + " / " + state.modelText + " / " + state.segText + " / " + state.poseText; };
 const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
+const showCamera = () => setText("cameraInfo", cameraText(video.videoWidth, video.videoHeight, WIDE_CAMERA, state.zoom));   // state.zoom: 調べるまでは undefined
+
 async function startCamera() {
   if (!navigator.mediaDevices?.getUserMedia) return cameraError({ name: "NotSupportedError" });
   const slow = setTimeout(() => { state.camera = "カメラの許可の確認が出ていたら、「許可」を選んでください"; showStatus(); }, 6000);
   try {
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false }); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: WIDE_CAMERA ? WIDE_VIDEO : OLD_VIDEO, audio: false }); }
     catch (e) { if (e.name !== "OverconstrainedError") throw e; stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
     video.srcObject = stream;
     stream.getVideoTracks()[0]?.addEventListener("ended", () => { cancelMeasure("カメラが止まったので、中止しました"); state.camera = "カメラが止まりました。ページを読み込み直してください"; $("pause").disabled = true; showStatus(); });
     video.play().catch(() => {});
+    if (WIDE_CAMERA) widestZoom(stream.getVideoTracks()[0]).then((zoom) => { state.zoom = zoom; showCamera(); }).catch(console.warn);
   } catch (e) { cameraError(e); } finally { clearTimeout(slow); }
 }
 
@@ -192,7 +197,7 @@ function ensureSize() {
   if (overlay.width !== w || overlay.height !== h) {
     cancelMeasure("映像の大きさが変わったので、中止しました");
     overlay.width = w; overlay.height = h; state.areas = {}; state.sels = {}; state.lock = newLock(); state.bands = {};
-    state.camera = "カメラが映っています(" + w + " × " + h + ")"; showStatus();
+    state.camera = "カメラが映っています(" + w + " × " + h + ")"; showStatus(); showCamera();
     $("pause").disabled = false;
   }
   return true;
@@ -762,6 +767,12 @@ let savedPlaces = null;
 try { savedPlaces = localStorage.getItem(PLACES_KEY); } catch {}   // 保存が使えない時は、最初の設定
 setPlaces(readPlaces(savedPlaces), false);
 showThreshold();
+// 見比べのリンクは、スマホか、?camera= を付けた時だけ出す
+if (WIDE_CAMERA || PARAMS.has("camera")) {
+  $("cameraSwap").hidden = false;
+  $("cameraSwap").href = WIDE_CAMERA ? "?camera=old" : "?camera=wide";
+  $("cameraSwap").textContent = WIDE_CAMERA ? "前の映し方(16:9)と見比べる" : "広い映し方(4:3)に戻す";
+}
 $("version").textContent = "版: " + VERSION;
 showStatus();
 schedule();
