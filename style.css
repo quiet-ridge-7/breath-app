@@ -31,6 +31,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dot.mid { background: var(--mid); }
 .dot.weak { background: var(--weak); }
 .dot.face { background: #fff; }
+.dot.nose { background: #b39dff; }
 .cross { color: var(--lost); font-weight: bold; }
 .frame { height: 10px; border: 2px solid var(--blue); }
 .frame.notch { border-color: #ffab40; }
@@ -44,9 +45,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 h2.wave { margin: 10px 0 4px; font-size: 14px; color: var(--blue); }
 h2.wave.notch { color: #ffab40; }
 h2.wave.shoulder { color: #b2ff59; }
-#waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+h2.wave.nose { color: #b39dff; }
+#waveNose, #waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .card { padding: 4px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
 .card.notch { border-color: #ffab40; }
+.card.nose { grid-column: 1 / -1; border-color: #b39dff; }
 .card span { display: block; font-size: 12px; }
 .card b { display: block; font-size: 24px; line-height: 1.2; }
 .card small { display: block; min-height: 1.4em; font-size: 12px; color: var(--sub); }
@@ -58,7 +61,8 @@ h2.wave.shoulder { color: #b2ff59; }
 #compare .spec { margin: 4px 0 2px; font-size: 12px; color: var(--blue); }
 #compare .spec.notch { color: #ffab40; }
 #compare .spec.shoulder { color: #b2ff59; }
-#specNeck, #specNotch, #specRight, #specLeft { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+#compare .spec.nose { color: #b39dff; }
+#specNose, #specNeck, #specNotch, #specRight, #specLeft { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .check { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 label { display: block; font-size: 14px; }
 input[type="range"] { width: 100%; margin: 8px 0 0; }

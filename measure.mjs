@@ -3,6 +3,7 @@ import { BR } from "./breath.mjs";
 import { PYR } from "./pyramid.mjs";
 import { SIDE_NAMES } from "./shoulder.mjs";
 import { SH_TRACK } from "./shoulder_track.mjs";
+import { NOSE } from "./nose.mjs";
 export const MEASURE = {      // ★ すべて仮の値
   seconds: 30,
   prepare: 5,                 // ボタンを押してから、測り始めるまでの準備の秒数(この間は、計算に使わない)
@@ -99,6 +100,34 @@ export function shoulderWaveText(count, result = null) {
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") : "";
   const causes = q.causes ? "(コマの割合: 顔のずれ " + pct(q.causes.away) + " / 列の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) + ")" : "";
   return summaryText(result) + note + "使った列 " + count + " 列 / 8割以上追えた列 " + q.tracked + " 列 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+}
+
+// 鼻翼の波形の欄の説明。n: { count(鼻翼の点), refs(基準の点), usable, found(場所が決まったか) }(測定していなければ null)
+const noseHead = (n) => "鼻翼の点 " + n.count + " 個 / 基準の点(鼻すじと頬)" + n.refs + " 個";
+const noseWhy = (n) => (!n.found ? "鼻が小さすぎるか、画面からはみ出しています" : "点が少なすぎます(鼻翼 " + NOSE.minAla + " 個、基準 " + NOSE.minRef + " 個以上が必要)。" + noseHead(n));
+export function noseWaveText(n, result = null) {
+  if (!n) return "測定していません";
+  if (!n.usable) return "波を作れません: " + noseWhy(n);
+  if (!result) return noseHead(n) + "。波形は、開始の " + MEASURE.liveAfter + " 秒後から出ます";
+  const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
+  const note = !result.wave.length ? "波を作れません: 鼻翼の動きが見つからないか、追えた点がありません。"
+    : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") : "";
+  const causes = q.causes ? "(コマの割合: 顔のずれ " + pct(q.causes.away) + " / 点の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) + ")" : "";
+  return (result.avg ? summaryText(result) : "") + note + noseHead(n) + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+}
+
+// 鼻翼の呼吸数のカード。entry: { ...n, result }
+export function noseResultText(entry) {
+  if (!entry) return { main: "—", note: "" };
+  if (!entry.result) return { main: "測れません", note: noseWhy(entry) };
+  return { main: rateLabel(entry.result), note: (entry.result.ok ? "" : "理由: " + entry.result.message + "。") + "鼻翼の点 " + entry.count + " 個" };
+}
+
+// 比較の表の「鼻翼」の1マス
+export function compareNose(last, row) {
+  if (!last) return "—";
+  const result = last.nose?.result;
+  return result ? rateLabel(row === "now" ? result : result[row]) : "測れません";
 }
 
 // スペクトルのグラフの山の数値。avg: 平均の判定の結果。山がなければ ""

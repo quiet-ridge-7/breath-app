@@ -86,6 +86,13 @@ try {
     window.__truth = (x) => 300 + Math.max(0, Math.abs(x - 320) - 60) * 0.35;
     if (location.search.includes("gum=shoulder")) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const dy = location.search.includes("move=1") ? 1.2 * Math.sin((2 * Math.PI * performance.now()) / 4000) : 0; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#d2ccc4"; x.fillRect(0, 0, 640, 480); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.setTransform(1, 0, 0, 1, 0, dy); x.beginPath(); x.moveTo(0, window.__truth(0)); for (let i = 0; i <= 640; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("seg=fake")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) + 5 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };
+    // 鼻翼の試験: 肌の色の模様。全体(頭)が縦に 24回/分、鼻翼のまわりだけが外へ 15回/分で動く。鼻翼は (299.6, 186.4) と (340.4, 186.4)
+    if (location.search.includes("gum=nose")) navigator.mediaDevices.getUserMedia = () => {
+      const t = document.createElement("canvas"); t.width = 660; t.height = 500; const g = t.getContext("2d"); let s = 11;
+      for (let j = 0; j < 500; j += 4) for (let i = 0; i < 660; i += 4) { s = (s * 16807) % 2147483647; const k = 0.75 + (s % 1000) / 2000; g.fillStyle = "rgb(" + [200, 150, 125].map((v) => Math.round(Math.min(255, v * k))).join(",") + ")"; g.fillRect(i, j, 4, 4); }
+      const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d");
+      const draw = () => { const now = performance.now(), dy = 0.8 * Math.sin((2 * Math.PI * now) / 2500), f = 0.6 * Math.sin((2 * Math.PI * now) / 4000); x.drawImage(t, -10, dy - 10); for (const [cx, side] of [[299.6, -1], [340.4, 1]]) { x.save(); x.beginPath(); x.arc(cx, 186.4 + dy, 15, 0, 2 * Math.PI); x.clip(); x.drawImage(t, side * f - 10, dy - 10); x.restore(); } };
+      draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("gum=deny")) navigator.mediaDevices.getUserMedia = () => Promise.reject(Object.assign(new Error("deny"), { name: "NotAllowedError" }));
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
@@ -404,6 +411,26 @@ try {
     check("H13 右肩と左肩の周波数のグラフに、山の数値(回/分と Hz)が出る", ["right", "left"].every((k) => labels[k]?.length === 1 && /^肩 1[456]\.\d回\/分\(0\.2[3-7] Hz\)$/.test(labels[k][0])), JSON.stringify(labels));
     const specs2 = await ev(`["specRight","specLeft"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })`);
     check("H14 右肩と左肩のグラフに、黄緑の線が描かれる", specs2.every((n) => n > 300), JSON.stringify(specs2));
+  }
+
+  // ---- 鼻翼の測定 ----
+  {
+    await load("?gum=nose&fake=1&prep=1&sec=28");
+    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(鼻翼)");
+    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
+    await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(鼻翼)", 10000);
+    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻翼)", 8000); await sleep(13000);
+    const mid = await st(), purple = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 179) < 20 && Math.abs(d[i + 1] - 157) < 20 && d[i + 2] > 235) n++; return n; })()`);
+    check("NS1 測定中に、鼻翼と基準の点を追い、点と途中の波形を描く", mid.nose.count >= 5 && mid.nose.refs >= 6 && mid.nose.samples > 20 && (await purple("overlay")) > 30 && (await purple("waveNose")) > 200, JSON.stringify(mid.nose));
+    await waitFor(`!window.__breath2().measuring`, "終わり(鼻翼)", 60000);
+    const got = await st();
+    check("NS2 頭が 24回/分でゆれていても、鼻翼の動き(15回/分)を 15 ± 1 回/分", got.lastNose.ok && Math.abs(got.lastNose.bpm - 15) <= 1, JSON.stringify(got.lastNose));
+    check("NS3 カード、比較の表、周波数のグラフに出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNose")) && /^1[456]\.\d\(判定\)$/.test(await text("#cNowNose")) && /^鼻翼 1[456]\.\d回/.test(got.specLabels.nose?.[0] || "") && (await purple("specNose")) > 300, (await text("#brNose")) + JSON.stringify(got.specLabels.nose));
+    if (process.env.SHOT) for (const [name, width, height, mobile] of [["pc", 1200, 1500, false], ["phone", 390, 1500, true]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await sleep(500);
+      fs.writeFileSync(path.join(process.env.SHOT, "nose_" + name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   }
 
   // ---- 映像を、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策) ----
