@@ -34,6 +34,16 @@
       <p class="note"><span id="cameraInfo"></span> <a id="cameraSwap" hidden></a></p>
       <div id="waves" class="detail">
       <p class="note">各波形の「点数」は、波のきれいさです(周期のはっきりさ 40、点ごとの回数のそろい 30、前半と後半の一致 20、静止 10)。本当の呼吸と合っているかは分かりません。基準は仮の値です。</p>
+      <h2 class="wave">大きく動いた時間の内訳</h2>
+      <p id="movedNote" class="note"></p>
+      <p class="note">点が1コマで動いた量(中央値)。線の色は、下の帯の名前の色</p>
+      <canvas id="movedStep" width="900" height="130"></canvas>
+      <p class="note">見失った点の割合</p>
+      <canvas id="movedLost" width="900" height="110"></canvas>
+      <p class="note">顔の枠のずれ(首の枠の幅を 1 とする。顔が見えない時は、上端)</p>
+      <canvas id="movedShift" width="900" height="110"></canvas>
+      <p class="note">赤 = 計算から除いた時間(赤い点線を超えたコマの、前後1秒)。25% を超えると「大きく動いた時間が多すぎます」(手ぶれ補正なしの値)</p>
+      <canvas id="movedSpans" width="900" height="68"></canvas>
       <h2 class="wave bridge bridgeopt">鼻すじの波形(上下の動き)</h2>
       <p id="waveBridgeNote" class="note bridgeopt"></p>
       <canvas id="waveBridge" class="bridgeopt" width="900" height="130"></canvas>

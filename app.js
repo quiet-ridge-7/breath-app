@@ -12,13 +12,14 @@ import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarT
 import { scoreText, BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
 import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
+import { MOVED, movedData, movedLine, drawAmount, drawSpans } from "./moved.mjs";
 import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSummary, sameAsShake, fixedSameAsShake, steadyTransform, shakeText, compareSteady } from "./shake.mjs";
 import { noseRegion, createNoseTracker, bridgeRegion, createBridgeTracker } from "./nose.mjs";
 import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, placesText, hiddenParts } from "./places.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-15";
+export const VERSION = "M2-16";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -395,7 +396,23 @@ function showSkin() {
 // ---- 呼吸の測定(M1) ----
 const canMeasure = () => !state.measure && !state.prep && state.lock.locked && !state.paused && !state.wide && anyPlace(state.use);
 const enableControls = () => { $("slider").disabled = false; $("wide").disabled = false; $("pause").disabled = false; };
+// 「大きく動いた時間」の内訳のグラフ。m: 測定(なければ、目盛りだけ)
+function showMoved(m) {
+  const list = !m ? [] : [
+    ...Object.entries(m.boxes).map(([key, b]) => ({ name: FRAMES[key].label, color: FRAMES[key].color, samples: b.samples })),
+    ...Object.entries(m.shoulders).map(([side, s]) => ({ name: SIDE_NAMES[side] + "肩", color: side === "right" ? SH_COLOR : "#ffee58", samples: s.samples })),
+    ...Object.entries(m.extras).map(([kind, n]) => ({ name: EXTRAS[kind].name, color: EXTRAS[kind].color, samples: n.samples })),
+  ];
+  const rows = list.filter((r) => r.samples.length).map((r) => ({ ...r, data: movedData(r.samples) }));
+  drawAmount($("movedStep"), rows.map((r) => ({ color: r.color, t: r.data.t, v: r.data.step })), MOVED.step, (v) => v.toFixed(1) + " 画素", REC_SEC);
+  drawAmount($("movedLost"), rows.map((r) => ({ color: r.color, t: r.data.t, v: r.data.lost })), MOVED.lost, (v) => Math.round(100 * v) + "%", REC_SEC, 1);
+  drawAmount($("movedShift"), rows.slice(0, 1).map((r) => ({ color: "#e6edf5", t: r.data.t, v: r.data.shift })), MOVED.shift, (v) => v.toFixed(2), REC_SEC);
+  drawSpans($("movedSpans"), rows, REC_SEC);
+  setText("movedNote", rows.length ? rows.map((r) => movedLine(r.name, r.data)).join("\n") : "測定すると、ここに出ます");
+}
+
 const clearWaves = () => {
+  showMoved(null);
   for (const kind of EXTRA_KINDS) { showExtra(kind, null); drawSpectrum(kind); }
   for (const side of Object.keys(SIDES)) { showShoulder(side, null); drawSpectrum(side); }
   for (const key of KEYS) {
@@ -645,28 +662,29 @@ function measureFrame(now) {
   if (m.computing) return;   // 終わりの計算中は、新しいコマを使わない
   const t = (now - m.t0) / 1000;
   const { neck, notch } = state.areas;
-  const away = !neck || !notch || boxesShift(state.lock.fixed, { neck, notch }) > LOCK.releaseK;
+  const shift = !neck || !notch ? null : boxesShift(state.lock.fixed, { neck, notch }), away = shift === null || shift > LOCK.releaseK;
   for (const key of Object.keys(m.boxes)) {
     const b = m.boxes[key], gray = grab(b.cut), r = b.tracker.update(gray);
     for (const kind of Object.keys(IMAGE_METHODS)) if (b[kind].usable) b[kind].add(t, gray, away);
-    if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
+    if (b.usable) b.samples.push({ t, x: r.x, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost, step: r.step, lostShare: r.lostShare, shift });
     state.sels[key].points = b.tracker.positions();
   }
   if (m.shake?.tracker.usable) stepShake(m, t);
   for (const s of Object.values(m.shoulders)) {
     if (!s.usable) continue;
     const r = s.tracker.update(grab(s.cut));
-    s.samples.push({ t, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost });
+    s.samples.push({ t, y: r.y, ok: r.ok, moved: r.moved || away, away, jumped: r.jumped, mostlyLost: r.mostlyLost, step: r.step, lostShare: r.lostShare, shift });
   }
   for (const n of Object.values(m.extras)) {
     if (!n.usable) continue;
     const r = n.tracker.update(grab(n.cut));
-    n.samples.push({ t, ...r, moved: r.moved || away, away });
+    n.samples.push({ t, ...r, moved: r.moved || away, away, shift });
   }
-  if (t >= REC_SEC) { m.computing = true; m.remain = 0; finishMeasure(m); return; }
+  if (t >= REC_SEC) { m.computing = true; m.remain = 0; showMoved(m); finishMeasure(m); return; }
   // 途中の波形は、点の動きと、オンにしたオプションの方法だけ。1秒ごとに、順番に計算する(ほかの方法は重いので、終わりに1回だけ)
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
     m.shownAt = now;
+    showMoved(m);
     const turns = [...Object.keys(m.boxes), ...Object.keys(m.extras)], key = turns[m.turn++ % (turns.length || 1)], b = m.boxes[key];
     if (m.extras[key]) { const n = m.extras[key]; if (n.usable) showExtra(key, n, analyzeExtra(n, false)); }
     else if (b?.usable) { const r = analyze(b.samples); drawWave(key, r); showWaveNote(key, waveText(b.count, r)); }
@@ -847,6 +865,7 @@ window.__breath2 = () => ({
   specLabels: JSON.parse(JSON.stringify(state.specLabels)),
   lastFix: state.last?.fix && Object.fromEntries(Object.entries(state.last.fix).map(([key, group]) => [key, Object.fromEntries(Object.entries(group).map(([kind, r]) => [kind, r.rough]))])),
   lastRaw: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { frames: state.last[k].frames, result: state.last[k].result?.rough ?? null, pyr: state.last[k].pyr?.rough ?? null, phase: state.last[k].phase?.rough ?? null }])),
+  movedNote: document.getElementById("movedNote").textContent,
   steady: state.steady, shaking: state.measure?.shake ? { count: state.measure.shake.tracker.count, usable: state.measure.shake.tracker.usable, frames: state.measure.shake.moves.length } : null, lastShake: state.last?.shake ?? null, lastSteady: state.last && Object.fromEntries(Object.entries(state.last.steady).map(([side, r]) => [side, r && { ok: r.ok, rough: r.rough, reason: r.reason, frames: state.last.shake.frames }])),
   lastShoulders: state.last && Object.fromEntries(Object.entries(state.last.shoulders).map(([side, r]) => [side, r && { ok: r.ok, bpm: r.bpm, rough: r.rough, reason: r.reason, tracked: r.quality.tracked }])),
   last: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, rough: state.last[k].result?.rough ?? null, sine: state.last[k].result?.sine?.rough ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
@@ -881,3 +900,4 @@ showStatus();
 schedule();
 startCamera();
 loadModel().then(loadSegmenter).then(loadPose);
+showMoved(null);

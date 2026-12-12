@@ -100,11 +100,11 @@ export function createShoulderTracker(band, box, gray, opt = SH_TRACK) {
       } else lost++;
       c.ok = r.ok; y[i] = c.y; ok[i] = r.ok ? 1 : 0;
     }
-    const mostlyLost = N === 0 || lost > N / 2, jumped = median(steps) > opt.jumpPx;
+    const mostlyLost = N === 0 || lost > N / 2, step = median(steps), jumped = step > opt.jumpPx, lostShare = N ? lost / N : 1;
     if (mostlyLost || median(shifts) > opt.rebaseShift) {
       for (const c of columns) { const tpl = template(frame, w, h, c.x, c.y0 + c.y, n, opt); if (tpl) { c.tpl = tpl; c.base = c.y; c.d = 0; } }
     }
-    return { y, ok, moved: mostlyLost || jumped, jumped, mostlyLost, lost };
+    return { y, ok, moved: mostlyLost || jumped, jumped, mostlyLost, lost, step, lostShare };
   }
   // columns: 追う列の、最初の位置(映像の画素)と、帯の線の何番目か
   return { count: N, usable: N >= opt.minColumns, update, columns: columns.map((c) => ({ x: c.x + box.x, y: c.y0 + box.y, index: c.index })) };

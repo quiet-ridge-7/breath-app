@@ -94,7 +94,7 @@ export function bandpass(v, fs = BR.fs, lo = BR.lo, hi = BR.hi) {
 }
 
 // 大きく動いたコマの、前後1秒に、印を付ける
-function badFrames(samples) {
+export function badFrames(samples) {
   const bad = new Uint8Array(samples.length);
   for (let i = 0; i < samples.length; i++) {
     const gap = i > 0 && samples[i].t - samples[i - 1].t > 1;   // 映像が1秒以上とまった

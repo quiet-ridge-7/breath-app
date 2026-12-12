@@ -96,3 +96,5 @@ input[type="range"] { width: 100%; margin: 8px 0 0; }
 }
 #waves .score { margin: 2px 0; font-size: 13px; font-weight: bold; white-space: pre-line; }
 td[id^="cNow"], td[id^="cAvg"], td[id^="cSine"] { white-space: pre-line; }
+#movedNote { white-space: pre-line; }
+#movedStep, #movedLost, #movedShift, #movedSpans { display: block; width: 100%; height: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }

@@ -159,11 +159,11 @@ export function createTracker(gray, w, h, opt = TR) {
       p.ok = r.ok; x[i] = p.x; y[i] = p.y; ok[i] = r.ok ? 1 : 0;
     }
     const mostlyLost = N === 0 || lost > N / 2;
-    const jumped = median(steps) > opt.jumpPx;
+    const step = median(steps), jumped = step > opt.jumpPx, lostShare = N ? lost / N : 1;
     const moved = mostlyLost || jumped;
     let rebased = false;
     if (mostlyLost || median(shifts) > opt.rebaseShift) { rebase(frame); rebased = true; }
-    return { x, y, ok, moved, jumped, mostlyLost, rebased, lost };
+    return { x, y, ok, moved, jumped, mostlyLost, rebased, lost, step, lostShare };
   }
   const positions = () => pts.map((p) => ({ x: p.x0 + p.x, y: p.y0 + p.y, ok: p.ok, score: p.score }));
   return { count: N, update, positions };

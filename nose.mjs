@@ -72,7 +72,7 @@ export function createNoseTracker(region, gray, opt = NOSE) {
       last[i] = p.sign * ((a.x[i] - h.dx) * axis.x + (a.y[i] - h.dy) * axis.y); ok[i] = 1;
     });
     const jumped = a.jumped || r.jumped, mostlyLost = a.mostlyLost || r.mostlyLost || !head;
-    return { out: last.slice(), ok, jumped, mostlyLost, moved: jumped || mostlyLost };
+    return { out: last.slice(), ok, jumped, mostlyLost, moved: jumped || mostlyLost, step: Math.max(a.step, r.step), lostShare: head ? Math.max(a.lostShare, r.lostShare) : 1 };
   }
   // 画面に描く点(映像の画素)
   const positions = () => [...ala.positions().map((p) => ({ ...p, ref: false })), ...ref.positions().map((p) => ({ ...p, ref: true }))].map((p) => ({ x: box.x + p.x, y: box.y + p.y, ok: p.ok, ref: p.ref }));
@@ -116,7 +116,7 @@ export function createBridgeTracker(region, gray, opt = BRIDGE) {
   function update(frame) {
     const r = tracker.update(frame), base = upper.filter((i) => r.ok[i]).map((i) => r.y[i]), nodOk = new Uint8Array(tip.length);
     if (base.length >= opt.minPart) { const m = median(base); tip.forEach((i, k) => { if (r.ok[i]) { last[k] = r.y[i] - m; nodOk[k] = 1; } }); }
-    return { y: r.y, ok: r.ok, nod: last.slice(), nodOk, jumped: r.jumped, mostlyLost: r.mostlyLost, moved: r.moved };
+    return { y: r.y, ok: r.ok, nod: last.slice(), nodOk, jumped: r.jumped, mostlyLost: r.mostlyLost, moved: r.moved, step: r.step, lostShare: r.lostShare };
   }
   const positions = () => tracker.positions().map((p) => ({ x: box.x + p.x, y: box.y + p.y, ok: p.ok, ref: false }));
   return { count: tracker.count, usable: tracker.count >= opt.minPoints, nodUsable, update, positions };
