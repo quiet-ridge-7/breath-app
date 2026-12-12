@@ -1,5 +1,5 @@
 // breath_test.mjs — 作り物の「点の動き」で、回数の計算を確かめる。  実行: node breath_test.mjs
-import { BR, analyze, tapRate, toCsv, bandpass } from "./breath.mjs";
+import { waveScore, scoreText, BR, analyze, tapRate, toCsv, bandpass } from "./breath.mjs";
 import { createTracker, blur } from "./track.mjs";
 import { makeTexture, rand } from "./test_images.mjs";
 
@@ -185,6 +185,16 @@ for (const bpm of [8, 15, 22, 30]) {
 {
   const weak = analyze(s26(), { ...BR, average: true, peakMin: 1.1, avgPeakMin: 1.1 }), still = analyze(make({ bpm: 0, noise: 0 }), { ...BR, average: true });
   check("B27 合格でない時も、山があれば参考の回数が付く(今の判定と平均)。波がない時は付かない", !weak.ok && weak.bpm === null && Math.abs(weak.rough - 18) <= 1 && !weak.avg.ok && Math.abs(weak.avg.rough - 18) <= 1 && !still.ok && still.rough === null && still.avg.rough === null, JSON.stringify([weak.rough, weak.avg.rough, still.rough, still.avg.rough]));
+}
+// ---- 波形の点数 ----
+{
+  const good = analyze(make({ seed: 9, sec: 30, bpm: 18, noise: 0.01, jitter: false })), sg = waveScore(good);
+  check("SC1 きれいな 18 回/分(30秒)は、90点以上。内訳の合計が点数", sg.total >= 90 && sg.total <= 100 && sg.total === Object.values(sg.points).reduce((a, v) => a + v, 0), JSON.stringify([sg, good.quality]));
+  const bad = [1, 2, 3, 4, 5].map((s) => waveScore(analyze(make({ seed: 600 + s, sec: 30, bpm: 0 }))));
+  check("SC2 呼吸がない作り物は、点数が付かない(参考の波)か、70点未満", bad.every((x) => x.total === null || x.total < 70), JSON.stringify(bad.map((x) => x.total ?? x.why)));
+  const q = (o) => ({ wave: [1], duration: 30, reference: false, quality: { peak: 0.9, agree: 1, halfA: 15, halfB: 15, moved: 0, ...o } });
+  check("SC3 項目ごとの点: 満点は 100。山 0.45 は周期 20点、そろい 0.5 は 15点、前後半の差 3 は 10点・5 以上は 0点、動き 12.5% は 5点", waveScore(q({})).total === 100 && waveScore(q({ peak: 0.45 })).points.peak === 20 && waveScore(q({ agree: 0.5 })).points.agree === 15 && waveScore(q({ halfB: 18 })).points.halves === 10 && waveScore(q({ halfB: 24 })).points.halves === 0 && waveScore(q({ halfA: null })).points.halves === 0 && waveScore(q({ moved: 0.125 })).points.still === 5);
+  check("SC4 波がない・参考の波・短い測定には付けず、理由を出す", waveScore(null).why === "none" && waveScore({ ...q({}), reference: true }).why === "reference" && waveScore({ ...q({}), duration: 10 }).why === "short" && /^点数 —/.test(scoreText(null)) && /^点数 100 [/] 100/.test(scoreText(q({}))));
 }
 function s26() { return make({ seed: 9, bpm: 18 }); }
 {

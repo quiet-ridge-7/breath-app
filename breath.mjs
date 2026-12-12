@@ -317,6 +317,35 @@ export function analyze(samples, opt = BR) {
   return { ok: true, bpm, rough: bpm, reason: null, message: "", quality: q, wave, reference: false, avg, sine, fs: opt.fs, duration };
 }
 
+// ---- 波形の出来の点数(100点満点) ----
+// ★ 重みと基準は、すべて仮。波のきれいさの点数で、本当の呼吸と合っているかは、分からない
+export const SCORE = {
+  weights: { peak: 40, agree: 30, halves: 20, still: 10 },
+  peakFull: 0.9,             // 山のはっきり度が、これ以上なら満点
+  halfNear: 1, halfFar: 5,   // 前半と後半の回数の差(回/分)。near 以下は満点、far 以上は 0点
+};
+
+// result: analyze の結果。 戻り値: { total, points, why }。点数を出さない時は total = null で、why に理由
+export function waveScore(result, opt = BR, sc = SCORE) {
+  const why = !result?.wave?.length ? "none" : result.reference ? "reference" : result.duration < opt.minSec ? "short" : null;
+  if (why) return { total: null, points: null, why };
+  const { peak, agree, halfA, halfB, moved } = result.quality, part = (v) => Math.max(0, Math.min(1, v));
+  const rate = {
+    peak: part(peak / sc.peakFull),                       // 周期のはっきりさ
+    agree: part(agree),                                   // 点ごとの回数のそろい
+    halves: halfA === null || halfB === null ? 0 : part((sc.halfFar - Math.abs(halfA - halfB)) / (sc.halfFar - sc.halfNear)),   // 前半と後半の一致
+    still: part(1 - moved / opt.movedMax),                // 大きく動いた時間の少なさ
+  };
+  const points = Object.fromEntries(Object.entries(sc.weights).map(([k, w]) => [k, Math.round(w * rate[k])]));
+  return { total: Object.values(points).reduce((a, v) => a + v, 0), points, why: null };
+}
+
+export function scoreText(result) {
+  const s = waveScore(result), w = SCORE.weights;
+  if (s.total !== null) return "点数 " + s.total + " / 100(周期 " + s.points.peak + "/" + w.peak + "、そろい " + s.points.agree + "/" + w.agree + "、前後半 " + s.points.halves + "/" + w.halves + "、静止 " + s.points.still + "/" + w.still + ")";
+  return "点数 —" + { none: "", reference: "(参考の波には、点数を付けません)", short: "(測定が短いので、付けません)" }[s.why];
+}
+
 // タップ(吸うたび)の時刻(秒)から、1分あたりの回数。3回未満、または10秒未満は、出さない
 export function tapRate(taps) {
   if (taps.length < 3) return null;

@@ -9,7 +9,7 @@ import { shoulderTarget, nearBox, findNear } from "./shoulder_near.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText, headGuide, headHint } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
-import { BR, analyze } from "./breath.mjs";
+import { scoreText, BR, analyze } from "./breath.mjs";
 import { createPyramid } from "./pyramid.mjs";
 import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
 import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSummary, sameAsShake, shakeText, compareSteady } from "./shake.mjs";
@@ -18,7 +18,7 @@ import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, place
 import { PHASE, createPhase } from "./phase.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel } from "./measure.mjs";
 
-export const VERSION = "M2-13";
+export const VERSION = "M2-14";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -442,7 +442,15 @@ function startExtra(kind) {
   return { kind, cut: region?.box, tracker, found: !!region, count: tracker?.count || 0, refs: tracker?.refs || 0, usable: !!tracker?.usable, samples: [] };
 }
 
+// 波形の出来の点数を、グラフのすぐ上に出す(欄の表示・非表示は、グラフと同じ class で決まる)
+function showScore(c, result) {
+  let el = $(c.id + "Score");
+  if (!el) { el = document.createElement("p"); el.id = c.id + "Score"; el.className = ("score " + c.className).trim(); c.before(el); }
+  const text = scoreText(result);
+  if (el.textContent !== text) el.textContent = text;
+}
 function drawCanvas(c, result, color) {
+  showScore(c, result);
   const wave = result?.wave, fs = result?.fs || 10;
   const g = c.getContext("2d"), W = c.width, H = c.height;
   g.clearRect(0, 0, W, H);
