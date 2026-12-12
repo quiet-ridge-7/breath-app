@@ -1,5 +1,5 @@
 // shake_test.mjs — 手ぶれの補正の試験(作り物の映像)。  実行: node shake_test.mjs
-import { SHAKE, smallSize, backgroundFilter, fitMotion, createShake, createSteadyShoulder, slopes, shakeText, shakeSummary, sameAsShake, compareSteady } from "./shake.mjs";
+import { steadyTransform, fixedSameAsShake, SHAKE, smallSize, backgroundFilter, fitMotion, createShake, createSteadyShoulder, slopes, shakeText, shakeSummary, sameAsShake, compareSteady } from "./shake.mjs";
 import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
 import { BR, analyze } from "./breath.mjs";
 import { blur } from "./track.mjs";
@@ -84,6 +84,20 @@ for (const near of [1.1, 1.5, 3]) {
   const r = run({ cam: (t) => ({ ...hand(23, 3)(t), a: 0 }), breath: wave(15, 0.6), near }), last = { sides: ["right"], steady: { right: r.fixed }, shake: { usable: true, count: r.count, ...r.sum } }, same = sameAsShake(last);
   console.log("   (弱点の記録) 人のずれが背景の " + near + " 倍、±3 画素: " + show(r) + " 注意 " + (same.length ? "あり" : "なし"));
   if (near === 1.5) check("B11 手ぶれが残って、手ぶれの速さを出した時は、注意を出し、「判定」とは書かない", same.length === 1 && /手ぶれの残りかも/.test(shakeText(last.shake, same)) && /^右 2[234]\.\d\(参考\)$/.test(compareSteady(last, "now")), compareSteady(last, "now"));
+}
+{
+  // 打ち消しの変換: 最初のコマで p0 にあった物が、いま映っている位置 p に、変換をかけると、切り出しの中の p0 の位置に戻る
+  const pose = { a: 0.03, tx: 7.5, ty: -4.25, cx: 320, cy: 240 }, box = { x: 200, y: 150, w: 100, h: 60 }, [a, b, c, d, e, f] = steadyTransform(pose, box);
+  const errs = [[200, 150], [300, 210], [250, 180]].map(([x0, y0]) => {
+    const x = Math.cos(pose.a) * (x0 - pose.cx) - Math.sin(pose.a) * (y0 - pose.cy) + pose.cx + pose.tx, y = Math.sin(pose.a) * (x0 - pose.cx) + Math.cos(pose.a) * (y0 - pose.cy) + pose.cy + pose.ty;
+    return Math.hypot(a * x + c * y + e - (x0 - box.x), b * x + d * y + f - (y0 - box.y));
+  });
+  check("B12 打ち消しの変換は、ずれと回転を、元の位置に戻す", Math.max(...errs) < 1e-9, JSON.stringify(errs));
+  const zero = steadyTransform({ a: 0, tx: 0, ty: 0, cx: 320, cy: 240 }, box);
+  check("B13 動きがない時は、ただの切り出し", zero.every((v, i) => Math.abs(v - [1, 0, 0, 1, -200, -150][i]) < 1e-9), JSON.stringify(zero));
+  const last = { fix: { extras: { nose: { rough: 23.2 } }, neck: { result: { rough: 15 }, pyr: { rough: 22 } } }, shake: { rates: [23] } };
+  const names = fixedSameAsShake(last);
+  check("B14 補正した回数が手ぶれに近い方法を、名前で挙げて、注意に出す", names.join() === "鼻翼,首のピラミッド" && /注意: 鼻翼と首のピラミッドの補正した回数/.test(shakeText({ usable: true, count: 20, frames: 9, known: 9, range: { x: 1, y: 1 } }, names)) && fixedSameAsShake({ fix: null }).length === 0, names.join());
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

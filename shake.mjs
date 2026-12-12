@@ -1,7 +1,8 @@
-// shake.mjs — 手ぶれの補正(試作。肩だけ)。画面を使わない、純粋な計算。
+// shake.mjs — 手ぶれの補正(試作)。画面を使わない、純粋な計算。
 //   1) 人でない所(背景)の、模様のはっきりした点を追う
 //   2) コマごとに、点の動きから、画面全体のずれと回転を求めて、つなげる(1点だけ違う動きをした時は、除く)
-//   3) 肩の切り出しを、その動きに合わせて動かし、残りの端数も、肩の境目の上下の動きから引く
+//   3) 肩は、切り出しを、その動きに合わせて動かし、残りの端数も、肩の境目の上下の動きから引く
+//      ほかの方法は、動きを打ち消した切り出し(steadyTransform)を作り直して、もう一度追う
 //   弱点: スマホの平行移動では、近くの人の方が、遠くの背景より大きくずれて映るので、引ききれない
 import { TR, createTracker } from "./track.mjs";
 import { BR, analyze } from "./breath.mjs";
@@ -78,7 +79,16 @@ export function createShake(gray, w, h, accept, scale, opt = SHAKE) {
     return true;
   }
   const positions = () => prev.map((p) => ({ x: p.x * scale, y: p.y * scale, ok: p.ok }));
-  return { count: tracker.count, usable: tracker.count >= opt.minPoints, update, at, positions };
+  // いまの、最初のコマからの回転とずれ(映像の画素)。cx, cy は回転の中心
+  const pose = () => ({ a: total.a, tx: total.x * scale, ty: total.y * scale, cx: cx * scale, cy: cy * scale });
+  return { count: tracker.count, usable: tracker.count >= opt.minPoints, update, at, pose, positions };
+}
+
+// カメラの動きを打ち消して切り出すための、canvas の setTransform の値 [a, b, c, d, e, f]。
+// この値を設定して映像の全体を (0, 0) に描くと、切り出し box に、最初のコマと同じ位置の物が映る(端数も補う)
+export function steadyTransform(pose, box) {
+  const c = Math.cos(pose.a), s = Math.sin(pose.a), x = pose.cx + pose.tx, y = pose.cy + pose.ty;
+  return [c, -s, s, c, pose.cx - box.x - (c * x + s * y), pose.cy - box.y - (-s * x + c * y)];
 }
 
 // 線の、点ごとの傾き(前後の点に直線を当てはめる)
@@ -133,12 +143,20 @@ export function compareSteady(last, row) {
 // 補正した回数が、手ぶれに近い速さの肩
 export const sameAsShake = (last, opt = SHAKE) => (last.sides || []).filter((side) => { const v = last.steady[side]?.rough; return v != null && last.shake.rates?.some((r) => Math.abs(r - v) <= opt.sameRate); });
 
-// 測定の後の文。s: { count(背景の点), usable } と shakeSummary の結果。same: sameAsShake の結果
+// 肩のほかの、補正した結果のうち、回数が手ぶれに近い速さの方法の名前。last.fix: { neck: { result, pyr, phase }, notch: {…}, extras: { nose, bridge } }
+export const FIX_NAMES = { neck: "首の", notch: "胸骨上窩の", result: "点の動き", pyr: "ピラミッド", phase: "位相", nose: "鼻翼", bridge: "鼻すじ" };
+export function fixedSameAsShake(last, opt = SHAKE) {
+  if (!last.fix) return [];
+  const list = Object.entries(last.fix).flatMap(([key, group]) => Object.entries(group).map(([kind, r]) => [(key === "extras" ? "" : FIX_NAMES[key]) + FIX_NAMES[kind], r]));
+  return list.filter(([, r]) => r?.rough != null && last.shake.rates?.some((v) => Math.abs(v - r.rough) <= opt.sameRate)).map(([name]) => name);
+}
+
+// 測定の後の文。s: { count(背景の点), usable } と shakeSummary の結果。same: sameAsShake(肩の左右)と fixedSameAsShake(名前)の結果
 export function shakeText(s, same = []) {
   if (!s) return "";
   if (!s.usable) return "手ぶれの補正: 背景に模様のある点が足りないので、補正していません(" + s.count + " 個。" + SHAKE.minPoints + " 個以上が必要)。スマホを台に置いてください";
   const head = "手ぶれの補正: 背景の点 " + s.count + " 個";
   if (!s.frames) return head;
   return head + " / 背景の揺れの幅 上下 " + s.range.y.toFixed(1) + "、左右 " + s.range.x.toFixed(1) + " 画素 / 動きが分かったコマ " + Math.round((100 * s.known) / s.frames) + "%"
-    + (same.length ? "。注意: " + same.map((k) => SIDE_NAMES[k] + "肩").join("と") + "の補正した回数は、手ぶれに近い速さです。呼吸ではなく、手ぶれの残りかもしれません" : "");
+    + (same.length ? "。注意: " + same.map((k) => (SIDE_NAMES[k] ? SIDE_NAMES[k] + "肩" : k)).join("と") + "の補正した回数は、手ぶれに近い速さです。呼吸ではなく、手ぶれの残りかもしれません" : "");
 }

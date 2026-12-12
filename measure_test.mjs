@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, summaryText, shoulderWaveText, compareShoulder, peakLabel } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, summaryText, shoulderWaveText, compareShoulder, peakLabel, compareExtra, fixedLabel } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -66,5 +66,11 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   check("M13 肩の線の表のマスと、波形の欄の文", t[0] === "—" && t[1] === "右 14.0(判定)\n左 測れません" && t[2] === "右 13.2(参考)\n左 測れません" && t[3] === "測定していません" && /少なすぎます\(2 列\)/.test(t[4]) && /追う列 25 列。/.test(t[5]) && /^今の判定: 14\.0\(判定\)。.*使った列 25 列 \/ 8割以上追えた列 20 列/.test(t[6]), JSON.stringify(t));
 }
 check("M14 グラフの山の数値: 回/分と Hz。合格でない時は参考。山がなければ空", peakLabel("肩", { ok: true, rough: 14 }) === "肩 14.0回/分(0.23 Hz)" && peakLabel("点", { ok: false, rough: 11.52 }) === "点 11.5回/分(0.19 Hz) 参考" && peakLabel("点", { rough: null }) === "" && peakLabel("点", undefined) === "");
+{
+  const r = (bpm) => ({ ok: true, bpm, rough: bpm, wave: [1], avg: { ok: false, rough: bpm + 1 } });
+  const last = { keys: ["neck"], neck: { result: r(23) }, extras: { nose: { result: r(23) } }, fix: { neck: { result: r(15) }, extras: { nose: r(14) } } };
+  const t = [compareText(last, "result", "now"), compareText(last, "result", "avg"), compareExtra(last, "nose", "now"), compareText({ ...last, fix: null }, "result", "now")];
+  check("手ぶれ補正がある時は、表の2行目に「(参考)」で並べる", t[0] === "首 23.0(判定)\n首補正 15.0(参考)" && t[1] === "首 24.0(参考)\n首補正 16.0(参考)" && t[2] === "23.0(判定)\n補正 14.0(参考)" && t[3] === "首 23.0(判定)" && fixedLabel({ rough: null }) === "測れません", JSON.stringify(t));
+}
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

@@ -94,4 +94,5 @@ input[type="range"] { width: 100%; margin: 8px 0 0; }
   #controls #guide { min-height: 0; max-height: 6.5em; overflow-y: auto; margin: 0 0 6px; padding: 8px 10px; font-size: 15px; line-height: 1.5; }
   #controls button { font-size: 17px; padding: 10px; }
 }
-#waves .score { margin: 2px 0; font-size: 13px; font-weight: bold; }
+#waves .score { margin: 2px 0; font-size: 13px; font-weight: bold; white-space: pre-line; }
+td[id^="cNow"], td[id^="cAvg"], td[id^="cSine"] { white-space: pre-line; }

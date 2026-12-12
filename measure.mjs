@@ -46,6 +46,9 @@ export function rateLabel(r) {
   return r && r.rough != null && r.wave?.length !== 0 ? r.rough.toFixed(1) + "(参考)" : "測れません";
 }
 
+// 手ぶれを補正した回数は、いつも「(参考)」
+export const fixedLabel = (r) => (r?.rough != null && r.wave?.length !== 0 ? r.rough.toFixed(1) + "(参考)" : "測れません");
+
 // 波形の欄の最初に出す、回数のまとめ(測定の後だけ。平均の判定がある時に使う)
 export function summaryText(result) {
   const one = (r) => rateLabel(r) + (r && !r.ok && r.message ? " 理由: " + r.message : "");
@@ -134,8 +137,9 @@ export function extraResultText(entry) {
 // 比較の表の1マス。オフで測った時も「—」
 export function compareExtra(last, kind, row) {
   if (!last?.extras?.[kind]) return "—";
-  const result = last.extras[kind].result;
-  return result ? rateLabel(row === "now" ? result : result[row]) : "測れません";
+  const result = last.extras[kind].result, fixed = last.fix?.extras?.[kind];
+  const text = result ? rateLabel(row === "now" ? result : result[row]) : "測れません";
+  return fixed ? text + "\n補正 " + fixedLabel(row === "now" ? fixed : fixed[row]) : text;
 }
 
 // スペクトルのグラフの山の数値。avg: 平均の判定の結果。山がなければ ""
@@ -160,7 +164,9 @@ export function compareText(last, method, row) {
   return (last.keys || KEYS).map((key) => {   // keys: 測った枠
     const result = last[key]?.[method], r = row === "now" ? result : result?.[row];
     // 平均の判定と正弦波フィットには波がないので、rough の有無だけで決まる
-    return (key === "neck" ? "首 " : "上窩 ") + (result ? rateLabel(r) : "測れません");
+    const name = key === "neck" ? "首" : "上窩", fixed = last.fix?.[key]?.[method];
+    const text = name + " " + (result ? rateLabel(r) : "測れません");
+    return fixed ? text + "\n" + name + "補正 " + fixedLabel(row === "now" ? fixed : fixed[row]) : text;
   }).join("\n") || "—";
 }
 

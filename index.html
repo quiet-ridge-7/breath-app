@@ -89,7 +89,7 @@
             <tr><th>正弦波フィット</th><td id="cSineWave" class="boxopt"></td><td id="cSinePyr" class="boxopt"></td><td id="cSinePhase" class="boxopt"></td><td id="cSineSh" class="shoulderopt"></td><td id="cSineSteady" class="shoulderopt shakeopt"></td><td id="cSineBridge" class="bridgeopt"></td><td id="cSineNose" class="noseopt"></td></tr>
           </tbody>
         </table>
-        <p id="shakeNote" class="note shoulderopt shakeopt"></p>
+        <p id="shakeNote" class="note shakeopt"></p>
         <p class="note">「正弦波フィット」は、合格の基準がないので、いつも参考です。下のグラフは平均したスペクトルです。山の位置が回数で、▼ の数値(回/分と Hz)がいちばん高い山です。点線は参考(除かずに計算)。線の色: 白 = 点の動き、緑 = ピラミッド、桃色 = 位相。黄緑 = 肩の線。<span class="shoulderopt shakeopt">水色 = 肩の線の手ぶれ補正。</span><span class="bridgeopt">青緑 = 鼻すじ。</span><span class="noseopt">薄紫 = 鼻翼。</span></p>
         <p class="spec bridge bridgeopt">鼻すじ</p>
         <canvas id="specBridge" class="bridgeopt" width="600" height="160"></canvas>
@@ -123,7 +123,7 @@
           <li class="boxopt"><span class="line"></span>襟の線</li>
           <li class="shoulderopt"><span class="line shoulder"></span>肩の線</li>
           <li class="shoulderopt"><span class="dot pose"></span>姿勢の部品の点(大きい点が肩)</li>
-          <li class="shoulderopt shakeopt"><span class="dot shake"></span>背景の点(手ぶれの補正。測定中だけ)</li>
+          <li class="shakeopt"><span class="dot shake"></span>背景の点(手ぶれの補正。測定中だけ)</li>
           <li class="bridgeopt"><span class="dot bridge"></span>鼻すじ</li>
           <li class="noseopt"><span class="dot nose"></span>鼻翼</li>
         </ul>
@@ -150,8 +150,8 @@
     <h2 id="placesTitle">測る位置を選ぶ</h2>
     <p class="note">チェックした位置だけを測ります。右と左は、本人の右と左です。「鼻」は試作です。</p>
     <fieldset id="placeSet"></fieldset>
-    <label class="check"><input id="useSteady" type="checkbox">手ぶれの補正も試す(試作。肩だけ)</label>
-    <p class="note">背景の動きを、肩の動きから引きます。補正なしの回数と並べて出します。背景に模様が必要で、無地の壁では使えません。</p>
+    <label class="check"><input id="useSteady" type="checkbox">手ぶれの補正も試す(試作)</label>
+    <p class="note">背景の動きを打ち消した結果を、すべての方法で、補正なしと並べて出します。波形の白い線が補正ありです。背景に模様が必要で、無地の壁では使えません。計算が増えるので、重い時はオフにしてください。</p>
     <button id="closePlaces" type="button">閉じる</button>
     <button id="resetPlaces" type="button" class="sub">最初の設定に戻す</button>
   </dialog>

@@ -93,6 +93,16 @@ try {
     // 手ぶれの試験: 模様のある背景。肩は 15回/分で呼吸し、画面の全体が 23回/分でゆれる
     if (location.search.includes("gum=shake")) navigator.mediaDevices.getUserMedia = () => { const t = document.createElement("canvas"); t.width = 720; t.height = 560; const g = t.getContext("2d"); let s = 17; for (let j = 0; j < 560; j += 12) for (let i = 0; i < 720; i += 12) { s = (s * 16807) % 2147483647; const v = 150 + (s % 90); g.fillStyle = "rgb(" + v + "," + v + "," + v + ")"; g.fillRect(i, j, 12, 12); }
       const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const now = performance.now(), dy = 1.2 * Math.sin((2 * Math.PI * now) / 4000), p = (2 * Math.PI * now * 23) / 60000, hx = 2 * Math.sin(p * 0.7), hy = 3 * Math.sin(p); x.setTransform(1, 0, 0, 1, hx, hy); x.drawImage(t, -40, -40); x.fillStyle = "rgb(200,150,125)"; x.beginPath(); x.ellipse(320, 150, 62, 85, 0, 0, 2 * Math.PI); x.fill(); x.fillRect(270, 190, 100, 130); x.fillStyle = "#2a2f45"; x.setTransform(1, 0, 0, 1, hx, hy + dy); x.beginPath(); x.moveTo(-20, window.__truth(-20)); for (let i = -20; i <= 660; i += 4) x.lineTo(i, window.__truth(i)); x.lineTo(660, 500); x.lineTo(-20, 500); x.fill(); }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
+    // 手ぶれの試験(枠と鼻): 模様のある背景と、模様のある肌と服。体は 15回/分で呼吸し、画面の全体が 上下 23回/分、左右 32回/分でゆれる
+    if (location.search.includes("gum=steady")) navigator.mediaDevices.getUserMedia = () => {
+      const make = (rgb, size, seed) => { const t = document.createElement("canvas"); t.width = 720; t.height = 560; const g = t.getContext("2d"); let s = seed; for (let j = 0; j < 560; j += size) for (let i = 0; i < 720; i += size) { s = (s * 16807) % 2147483647; const k = 0.7 + (s % 1000) / 1700; g.fillStyle = "rgb(" + rgb.map((v) => Math.round(Math.min(255, v * k))).join(",") + ")"; g.fillRect(i, j, size, size); } return t; };
+      const back = make([170, 170, 170], 12, 17), skin = make([200, 150, 125], 5, 11), cloth = make([50, 60, 90], 5, 23);
+      const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d");
+      const draw = () => { const now = performance.now(), dy = 1.2 * Math.sin((2 * Math.PI * now) / 4000), p = (2 * Math.PI * now * 23) / 60000, hx = 2 * Math.sin(p * 1.4), hy = 3 * Math.sin(p);
+        x.setTransform(1, 0, 0, 1, hx, hy); x.drawImage(back, -40, -40); x.setTransform(1, 0, 0, 1, hx, hy + dy);
+        x.save(); x.beginPath(); x.rect(262, 70, 116, 260); x.clip(); x.drawImage(skin, -40, -40); x.restore();
+        x.save(); x.beginPath(); x.moveTo(-20, window.__truth(-20)); x.lineTo(260, 300); x.lineTo(380, 300); x.lineTo(660, window.__truth(660)); x.lineTo(660, 500); x.lineTo(-20, 500); x.closePath(); x.clip(); x.drawImage(cloth, -40, -40); x.restore(); };
+      draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (location.search.includes("seg=fake")) window.__SEG_FAKE__ = () => { const w = 256, h = 144, data = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const x = ((i + 0.5) * 640) / w, y = ((j + 0.5) * 480) / h; data[j * w + i] = y >= window.__truth(x) + 5 || (Math.abs(x - 320) < 62 && y > 60) ? 0.95 : 0.05; } return { data, w, h }; };
     // 鼻翼の試験: 肌の色の模様。全体(頭)が縦に 24回/分、鼻翼のまわりだけが外へ 15回/分で動く。鼻翼は (299.6, 186.4) と (340.4, 186.4)
     if (location.search.includes("gum=nose")) navigator.mediaDevices.getUserMedia = () => {
@@ -731,6 +741,27 @@ try {
       fs.writeFileSync(path.join(process.env.SHOT, "shake_phone.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
       await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
     }
+    // すべての方法の補正
+    await measureShake("steady", true, 30);
+    await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ、すべて)", 90000); await sleep(300);
+    const w = await st();
+    console.log("   (参考) 枠: 補正なし " + JSON.stringify(w.lastRaw) + " あり " + JSON.stringify(w.lastFix) + " " + JSON.stringify(w.lastShake));
+    const methods = ["result", "pyr", "phase"], fixedOk = ["neck", "notch"].flatMap((k) => methods.map((m) => near(w.lastFix?.[k]?.[m], 15)));
+    check("SH8 首と胸骨上窩の3つの方法すべてで、補正すると 15 ± 1 回/分(6つのうち5つ以上)。点の動きの補正なしは、手ぶれの速さ(23 か 32)になる", fixedOk.filter(Boolean).length >= 5 && ["neck", "notch"].every((k) => near(w.lastRaw[k].result, 23) || near(w.lastRaw[k].result, 32.2)), JSON.stringify([w.lastRaw, w.lastFix]));
+    const scores = await ev(`["waveNeck", "pyrNeck", "phaseNeck", "waveNotch"].map((id) => document.getElementById(id + "Score").textContent)`);
+    check("SH9 波形の上に、補正なしと補正ありの点数を並べ、表の2行目に補正の回数を出す", scores.every((t) => /^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: .*[(]参考[)] 点数 |^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: 測れません/s.test(t)) && /^首 .*\n首補正 .*\n上窩 .*\n上窩補正 /.test(await text("#cNowWave")), JSON.stringify([scores, await text("#cNowWave")]));
+    if (process.env.SHOT) { await ev(`document.getElementById("waveNeck").scrollIntoView(); window.scrollBy(0, -90); true`); await sleep(400); fs.writeFileSync(path.join(process.env.SHOT, "steady_waves.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); }
+    // 鼻すじと鼻翼も
+    await load("?gum=steady&fake=1&seg=fake&prep=1&sec=30");
+    await waitFor(`window.__breath2().model && window.__breath2().segReady && document.getElementById("video").videoWidth > 0`, "準備(手ぶれ、鼻)");
+    await ev(`for (const id of ["useSteady", "useNose", "useBridge"]) document.getElementById(id).click(); true`);
+    await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+    await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(手ぶれ、鼻)", 15000);
+    await sleep(600); await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(手ぶれ、鼻)", 8000);
+    await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ、鼻)", 90000); await sleep(300);
+    const n = await st();
+    console.log("   (参考) 鼻あり: 補正あり " + JSON.stringify(n.lastFix) + " コマ数 " + n.lastRaw.neck.frames + " / 30秒");
+    check("SH10 鼻すじと鼻翼にも、補正の結果が付く", !!n.lastFix?.extras && "nose" in n.lastFix.extras && "bridge" in n.lastFix.extras && /\n補正 /.test(await text("#cNowBridge")) && /\n補正 /.test(await text("#cNowNose")), JSON.stringify([n.lastFix, await text("#cNowBridge"), await text("#cNowNose")]));
     const p = await measureShake("shoulder", true, 10);
     check("SH5 無地の背景では、補正せず、台に置くように伝える。補正なしの測定は続く", p.during.measuring && p.during.measuringShoulders.length === 2 && !p.during.shaking.usable && /スマホを台に置いてください/.test(await text("#measureNote")), JSON.stringify(p.during.shaking) + (await text("#measureNote")));
     await waitFor(`!window.__breath2().measuring`, "終わり(無地)", 40000); await sleep(300);
