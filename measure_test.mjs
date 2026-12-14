@@ -30,7 +30,7 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
   const lost = waveText(30, res({ wave: [], quality: { tracked: 0, used: 0, moved: 1 } }));
   const moved = waveText(30, res({ wave: [], quality: { tracked: 20, used: 0, moved: 0.9 } }));
   const flat = waveText(30, res({ wave: [], quality: { tracked: 20, used: 0, moved: 0 } }));
-  check("M7 波形の欄の文: 測定前、点が少ない、待ち、状況の数、参考、作れない理由", idle === "測定していません" && /点が少なすぎます/.test(few) && /8 秒後/.test(wait) && /使った点 30 個 \/ 8割以上追えた点 20 個 \/ 周期のはっきりした動き 6 本\(4 本以上が必要\)\/ 大きく動いた時間 10%/.test(good) && /^参考\(灰色\)/.test(ref) && /追えた点がありません/.test(lost) && /大きく動いた時間が多すぎます/.test(moved) && /動きが見つかりません/.test(flat), JSON.stringify([good, ref, lost, moved, flat]));
+  check("M7 波形の欄の文: 測定前、点が少ない、待ち、状況の数、参考、作れない理由", idle === "測定していません" && /点が少なすぎます/.test(few) && /6 秒後/.test(wait) && /使った点 30 個 \/ 8割以上追えた点 20 個 \/ 周期のはっきりした動き 6 本\(4 本以上が必要\)\/ 大きく動いた時間 10%/.test(good) && /^参考\(灰色\)/.test(ref) && /追えた点がありません/.test(lost) && /大きく動いた時間が多すぎます/.test(moved) && /動きが見つかりません/.test(flat), JSON.stringify([good, ref, lost, moved, flat]));
 }
 {
   const base = { wave: [1], reference: true, duration: 60, quality: { tracked: 5, used: 0, moved: 1, unfiltered: true, causes: { away: 0.97, jumped: 0.12, lost: 0 } } };

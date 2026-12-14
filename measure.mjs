@@ -5,11 +5,11 @@ import { SIDE_NAMES } from "./shoulder.mjs";
 import { SH_TRACK } from "./shoulder_track.mjs";
 import { NOSE, BRIDGE } from "./nose.mjs";
 export const MEASURE = {      // ★ すべて仮の値
-  seconds: 30,
-  prepare: 5,                 // ボタンを押してから、測り始めるまでの準備の秒数(この間は、計算に使わない)
+  seconds: 15,
+  prepare: 3,                 // ボタンを押してから、測り始めるまでの準備の秒数(この間は、計算に使わない)
   minPoints: 5,               // 枠の中の点がこれより少ないと、その枠は測らない
   maxPoints: 80, grid: 14, minDist: 5,
-  liveAfter: 8,               // この秒数がたってから、途中の波形を出す
+  liveAfter: 6,               // この秒数がたってから、途中の波形を出す
 };
 export const KEYS = ["neck", "notch"];
 

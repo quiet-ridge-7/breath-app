@@ -79,8 +79,12 @@ for (const bpm of [8, 15, 22, 30]) {
   check("B6 まったく動かない時は、回数を出さない", !a.ok && a.reason === "none", info(a));
 }
 {
-  const a = analyze(make({ sec: 15 }));
-  check("B7 15秒では、短すぎて、回数を出さない(波は作る)", !a.ok && a.reason === "short" && a.wave.length > 100, info(a));
+  const a = analyze(make({ sec: 10 }));
+  check("B7 10秒では、短すぎて、回数を出さない(波は作る)", !a.ok && a.reason === "short" && a.wave.length > 80, info(a));
+}
+for (const bpm of [8, 12, 18]) {
+  const a = analyze(make({ seed: bpm, sec: 15, bpm, pulse: 0.1 }));
+  check(`B7b 15秒の測定で、${bpm} 回/分を ±2 で当てる`, a.ok && Math.abs(a.bpm - bpm) <= 2, info(a));
 }
 {
   // 20〜22秒に、大きな動き(段差 5 画素)

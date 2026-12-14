@@ -372,12 +372,12 @@ try {
   const tClick = Date.now();
   await click("measure"); await sleep(300);
   const first = await text("#guide");
-  await waitFor(`window.__breath2().measuring`, "開始(5秒の後)", 9000);
+  await waitFor(`window.__breath2().measuring`, "開始(3秒の後)", 9000);
   const waited = (Date.now() - tClick) / 1000;
-  check("R3 指定しなければ、準備は約5秒", /準備中 あと 5 秒/.test(first) && waited > 4.5 && waited < 7, first + " / " + waited.toFixed(1) + " 秒");
+  check("R3 指定しなければ、準備は約3秒", /準備中 あと 3 秒/.test(first) && waited > 2.5 && waited < 5, first + " / " + waited.toFixed(1) + " 秒");
   await click("cancel"); await sleep(300);
   await waitFor(`!document.getElementById("measure").disabled`, "固定(固定なしの確認)", 8000);
-  await click("measure"); await sleep(3000);
+  await click("measure"); await sleep(1000);
   await setFace(null);   // 準備の途中で顔が見えなくなる(約1秒で、固定が解除される)
   await waitFor(`!window.__breath2().preparing`, "準備の終わり", 8000); await sleep(300);
   check("R4 準備の終わりに枠が固定されていなければ、開始しないで理由を出す", !(await st()).measuring && !(await st()).preparing && /固定されていなかった/.test(await text("#measureNote")), await text("#measureNote"));
@@ -793,7 +793,7 @@ try {
   }
 
   await load("?gum=deny&fake=1");
-  check("R5 指定しなければ、測定は30秒", /測定開始\(30秒\)/.test(await text("#measure")), await text("#measure"));
+  check("R5 指定しなければ、測定は15秒", /測定開始\(15秒\)/.test(await text("#measure")), await text("#measure"));
   await load("?gum=deny&fake=1");
   check("M17 ピラミッドの欄も、測定の前は「測定していません」", (await text("#pyrNeckNote")) === "測定していません" && (await text("#pyrNotchNote")) === "測定していません");
   check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgPhase")) === "—" && (await text("#phaseNeckNote")) === "測定していません");
