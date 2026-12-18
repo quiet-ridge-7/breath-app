@@ -67,9 +67,8 @@ export function waveText(count, result = null) {
   if (!result) return head + "。波形は、開始の " + MEASURE.liveAfter + " 秒後から出ます";
   const q = result.quality;
   const pct = (v) => Math.round(v * 100) + "%";
-  const causes = q.causes ? "。内訳(コマの割合): 顔のずれ " + pct(q.causes.away) + " / 点の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) : "";
   const summary = result.avg ? summaryText(result) : "";
-  const detail = head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+  const detail = head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved);
   if (!result.wave.length) {
     const why = result.duration < 5 ? "測定が短すぎます"
       : q.tracked === 0 ? "8割以上追えた点がありません"
@@ -87,7 +86,7 @@ export function pyramidText(total, result = null, unit = "画素", min = PYR.min
   if (total < min) return "波を作れません: 襟の線より上の" + unit + "が少なすぎます(" + total + " 個)";
   if (!result) return "対象の" + unit + " " + total + " 個。波形は、測定の終わりに計算します";
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
-  const detail = "対象の" + unit + " " + total + " 個から、" + (unit === "画素" ? "変化の大きい " : "模様の強い ") + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + (q.causes ? "(顔のずれのコマ " + pct(q.causes.away) + ")" : "");
+  const detail = "対象の" + unit + " " + total + " 個から、" + (unit === "画素" ? "変化の大きい " : "模様の強い ") + result.pixels.used + " 個を使用 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved);
   const note = !result.wave.length ? "波を作れません: " + (unit === "画素" ? "明るさ" : "位相") + "の変化が見つからないか、時間が足りません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間で顔がずれていたため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした変化が足りません。呼吸ではないかもしれません。") : "";
   return summaryText(result) + note + detail;
@@ -101,8 +100,7 @@ export function shoulderWaveText(count, result = null) {
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
   const note = !result.wave.length ? "波を作れません: 境目の動きが見つからないか、追えた列がありません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") : "";
-  const causes = q.causes ? "(コマの割合: 顔のずれ " + pct(q.causes.away) + " / 列の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) + ")" : "";
-  return summaryText(result) + note + "使った列 " + count + " 列 / 8割以上追えた列 " + q.tracked + " 列 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+  return summaryText(result) + note + "使った列 " + count + " 列 / 8割以上追えた列 " + q.tracked + " 列 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved);
 }
 
 // オプションの方法(鼻翼、鼻すじ)の文。n: { kind, count(点), refs(基準の点), usable, found(場所が決まったか) }
@@ -123,8 +121,7 @@ export function extraWaveText(n, result = null) {
   const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
   const note = !result.wave.length ? "波を作れません: 動きが見つからないか、追えた点がありません。"
     : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間が「大きく動いた」ため、除かずに計算しました。" : "参考(灰色): はっきりした動きが足りません。呼吸ではない揺れかもしれません。") : "";
-  const causes = q.causes ? "(コマの割合: 顔のずれ " + pct(q.causes.away) + " / 点の飛び " + pct(q.causes.jumped) + " / 半分以上見失い " + pct(q.causes.lost) + ")" : "";
-  return (result.avg ? summaryText(result) : "") + note + head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved) + causes;
+  return (result.avg ? summaryText(result) : "") + note + head + " / 8割以上追えた点 " + q.tracked + " 個 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved);
 }
 
 // 呼吸数のカード。entry: { ...n, result, nod(鼻すじだけ) }

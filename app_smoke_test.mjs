@@ -326,9 +326,7 @@ try {
   check("M16 ピラミッドの2つの波形も描かれる", pyrWaves.every((n) => n > 500), JSON.stringify(pyrWaves));
   const scores = await ev(`["waveNeck", "pyrNeck", "phaseNeck", "waveNotch", "pyrNotch", "phaseNotch"].map((id) => document.getElementById(id + "Score")?.textContent)`);
   check("M16b 首と胸骨上窩の6つの波形の上に、点数と内訳が出る。きれいな 15回/分の点の波形は 80点以上", scores.every((t) => /^点数 (\d+ [/] 100[(]周期|—)/.test(t || "")) && [scores[0], scores[3]].every((t) => Number(t.split(" ")[1]) >= 80), JSON.stringify(scores));
-  const moved = await ev(`({ note: window.__breath2().movedNote, drawn: ["movedStep", "movedLost", "movedShift", "movedSpans"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; }) })`);
-  check("M16c 大きく動いた時間の内訳のグラフ4つと、測定先ごとの文が出る。静かな映像では、除いた時間は 25% 以下", moved.drawn.every((n) => n > 500) && /首: 除いた時間 \d+% /.test(moved.note) && /胸骨上窩: 除いた時間 \d+% /.test(moved.note) && !moved.note.includes("超えた"), JSON.stringify(moved));
-  if (process.env.SHOT) { await ev(`document.getElementById("movedNote").scrollIntoView(); window.scrollBy(0, -60); true`); await sleep(400); fs.writeFileSync(path.join(process.env.SHOT, "moved.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); }
+  check("M16c 大きく動いた時間の内訳のグラフは無い", await ev(`!["movedStep", "movedLost", "movedShift", "movedSpans", "movedNote"].some((id) => document.getElementById(id)) && !document.body.textContent.includes("大きく動いた時間の内訳")`));
   const table = {};
   for (const id of ["cNowWave", "cNowPyr", "cNowPhase", "cAvgWave", "cAvgPyr", "cAvgPhase"]) table[id] = await text("#" + id);
   check("M18 比較の表の6マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\(判定\)\n?上窩 1[456]\.\d\(判定\)$/.test(t)), JSON.stringify(table));
@@ -355,13 +353,13 @@ try {
   const notes2 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M12 動いた時も、波形の欄に状況が出る", notes2.every((t) => /大きく動いた時間 \d+%/.test(t)), JSON.stringify(notes2));
 
-  check("M12b 内訳が出る(顔のずれは 0% より大きい)", notes2.every((t) => /内訳\(コマの割合\): 顔のずれ [1-9]\d*% \/ 点の飛び \d+% \/ 半分以上見失い \d+%/.test(t)), JSON.stringify(notes2));
+  check("M12b 大きく動いた時間の内訳の文は出ない", notes2.every((t) => !t.includes("内訳") && !t.includes("コマの割合")), JSON.stringify(notes2));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備(3)", 10000);
   await startM(); await sleep(300);
   await setFace({ cx: 380, top: 73, h: 160, w: 120 });
   await waitFor(`!window.__breath2().measuring`, "測定の終わり(3)", 45000);
   const notes3 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
-  check("M14 ずっと顔がずれていると、除かずに計算した参考の波と、その説明が出る", notes3.every((t) => /参考\(灰色\): ほとんどの区間/.test(t) && /顔のずれ (9\d|100)%/.test(t)) && /^([\d.]+\(参考\)|測れません)$/.test(await text("#brNeck")), JSON.stringify([notes3, await text("#brNeck")]));
+  check("M14 ずっと顔がずれていると、除かずに計算した参考の波と、その説明が出る", notes3.every((t) => /参考\(灰色\): ほとんどの区間/.test(t) && /大きく動いた時間 (9\d|100)%/.test(t)) && /^([\d.]+\(参考\)|測れません)$/.test(await text("#brNeck")), JSON.stringify([notes3, await text("#brNeck")]));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
 
   // ---- 準備の秒数(指定しない時) ----

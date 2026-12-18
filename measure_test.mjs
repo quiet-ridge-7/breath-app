@@ -35,13 +35,13 @@ check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lin
 {
   const base = { wave: [1], reference: true, duration: 60, quality: { tracked: 5, used: 0, moved: 1, unfiltered: true, causes: { away: 0.97, jumped: 0.12, lost: 0 } } };
   const t = waveText(30, base);
-  check("M8 内訳と、除かずに計算した参考の波の文", /^参考\(灰色\): ほとんどの区間/.test(t) && /内訳\(コマの割合\): 顔のずれ 97% \/ 点の飛び 12% \/ 半分以上見失い 0%/.test(t), t);
+  check("M8 除かずに計算した参考の波の文。大きく動いた時間の内訳は出さない", /^参考\(灰色\): ほとんどの区間/.test(t) && /大きく動いた時間 100%/.test(t) && !t.includes("内訳") && !t.includes("コマの割合"), t);
 }
 {
   const res = (o = {}) => ({ ok: true, bpm: 15.04, message: "", wave: [1], reference: false, pixels: { used: 150 }, quality: { used: 9, halfA: 12, halfB: null, moved: 0.1, unfiltered: false, causes: { away: 0.05 } }, ...o });
   const idle = pyramidText(null), few = pyramidText(3), wait = pyramidText(900), good = pyramidText(900, res());
   const ref = pyramidText(900, res({ ok: false, rough: 8.25, message: "大きく動いた時間が多すぎます", reference: true, quality: { used: 0, moved: 1, unfiltered: true, causes: { away: 1 } } }));
-  check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^今の判定: 15\.0\(判定\)。前半 12\.0 \/ 後半 — 回\(参考\)。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%\(顔のずれのコマ 5%\)/.test(good) && /^今の判定: 8\.3\(参考\) 理由: 大きく動いた時間が多すぎます。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
+  check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^今の判定: 15\.0\(判定\)。前半 12\.0 \/ 後半 — 回\(参考\)。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%$/.test(good) && /^今の判定: 8\.3\(参考\) 理由: 大きく動いた時間が多すぎます。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
 }
 {
   const last = { neck: { result: { ok: true, bpm: 15.04, avg: { ok: false, rough: 9.96 } }, pyr: null }, notch: { result: { ok: false, rough: null, wave: [], avg: { ok: true, bpm: 12 } }, pyr: { ok: true, bpm: 20, avg: null } } };
