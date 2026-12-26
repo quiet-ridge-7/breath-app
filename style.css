@@ -3,6 +3,16 @@
 body { margin: 0; padding: 0 16px 24px; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif; line-height: 1.6; }
 header, main, footer { max-width: 1180px; margin: 0 auto; }
 h1 { font-size: 20px; margin: 14px 0 0; }
+/* まとめの呼吸数(画面の一番上)。緑 = 結果がそろった、黄 = 参考 */
+#merged { max-width: 1180px; margin: 10px auto 0; padding: 8px 12px; text-align: center; background: var(--panel); border: 3px solid var(--line); border-radius: 12px; }
+#merged.ok { border-color: var(--strong); }
+#merged.ref { border-color: var(--mid); }
+#merged p { margin: 0; }
+.mergedName { font-size: 14px; color: var(--sub); }
+.mergedMain { line-height: 1.15; font-size: 20px; }
+#mergedRate { font-size: 72px; }
+#merged.word #mergedRate { font-size: 40px; }
+#mergedNote { min-height: 1.6em; font-size: 13px; color: var(--sub); }
 .note, .tips, footer { color: var(--sub); font-size: 13px; }
 .note { margin: 4px 0 10px; }
 #cameraSwap { display: inline-block; padding: 6px 0; color: var(--blue); }

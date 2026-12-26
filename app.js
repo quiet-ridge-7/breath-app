@@ -16,9 +16,10 @@ import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSu
 import { noseRegion, createNoseTracker, bridgeRegion, createBridgeTracker } from "./nose.mjs";
 import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, placesText, hiddenParts } from "./places.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
+import { collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-18";
+export const VERSION = "M2-19";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -526,7 +527,18 @@ function showCompare() {
   for (const method of METHODS) for (const [row, name] of [["now", "cNow"], ["avg", "cAvg"], ["sine", "cSine"]]) setText(name + method.id, compareText(state.last, method.result, row));
 }
 
+// まとめの呼吸数(画面の一番上)。測った位置と方法の結果を、1つの数字にする(merge.mjs)
+function showMerged() {
+  const busy = state.measure ? "測定中" : state.prep ? "準備中" : "", m = busy ? null : state.last?.merge, number = !!m && m.rate !== null;
+  const t = busy ? { main: busy, note: "" } : state.last ? mergeText(m) : { main: "—", note: "測定すると、ここに出ます" };
+  setText("mergedRate", number ? m.rate.toFixed(1) : t.main);
+  setText("mergedUnit", number ? "回/分" + (m.level === "ok" ? "" : "(参考)") : "");
+  setText("mergedNote", t.note);
+  $("merged").className = number ? m.level : "word";
+}
+
 function showBreath() {
+  showMerged();
   showCompare();
   for (const [key, id] of [["neck", "brNeck"], ["notch", "brNotch"]]) {
     const m = state.measure, t = m ? !m.boxes[key] ? { main: "—", note: "" } : { main: "測定中", note: "使う点 " + m.boxes[key].count + " 個" } : state.prep ? { main: "準備中", note: "" } : resultText(state.last?.[key]);
@@ -710,10 +722,12 @@ async function finishMeasure(m) {
     }
   }
   if (m.shake) { const { count, usable } = m.shake.tracker; done.shake = { count, usable, ...(usable ? shakeSummary(m.shake.moves) : {}) }; setText("shakeNote", shakeText(done.shake, usable ? [...sameAsShake(done), ...fixedSameAsShake(done)] : [])); }
+  done.merge = mergeRates(collectItems(done));
   state.last = done; endMeasure();
   for (const key of Object.keys(SPEC_GRAPHS)) drawSpectrum(key);
   setText("measureNote", "測定が終わりました" + (m.warning ? "。注意: " + m.warning : ""));
   render();
+  $("merged").scrollIntoView({ block: "nearest" });   // 一番上の欄が画面の外にある時(スマホ)は、そこまで動かす
 }
 
 function schedule() { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(onFrame); else requestAnimationFrame(onFrame); }
@@ -839,6 +853,7 @@ window.__breath2 = () => ({
   model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure, collarAt: state.collarAt, hideDetails: state.hideDetails,
   preparing: !!state.prep,
+  merge: state.last?.merge && { rate: state.last.merge.rate, level: state.last.merge.level, used: state.last.merge.used, agree: state.last.merge.agree },
   poseReady: !!state.poseFind, poseAt: state.poseAt, pose: state.pose && state.pose.map((p) => ({ ...p })),
   segReady: !!state.segment, shoulderAt: state.shoulderAt, bands: JSON.parse(JSON.stringify(shownBands())), shoulders: state.shoulders && JSON.parse(JSON.stringify(state.shoulders)),
   measure: state.measure && Object.fromEntries(Object.keys(state.measure.boxes).map((k) => [k, { count: state.measure.boxes[k].count, samples: state.measure.boxes[k].samples.length }])),

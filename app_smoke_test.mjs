@@ -288,6 +288,9 @@ try {
   await load("?gum=breath&fake=1&sec=28&prep=1");
   await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(測定)");
   check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
+  const merged = () => ev(`(() => { const b = document.getElementById("merged"), r = b.getBoundingClientRect(), t = (i) => document.getElementById(i).textContent; return { first: document.body.firstElementChild === b, rate: t("mergedRate"), unit: t("mergedUnit"), note: t("mergedNote"), cls: b.className, shown: r.height > 0, inView: r.top >= -1 && r.bottom <= window.innerHeight + 1, size: parseFloat(getComputedStyle(document.getElementById("mergedRate")).fontSize) }; })()`);
+  const mg0 = await merged();
+  check("MG1 まとめの呼吸数の欄は、画面の一番上にある。測定の前は「—」", mg0.first && mg0.shown && mg0.inView && mg0.rate === "—" && mg0.unit === "", JSON.stringify(mg0));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
   await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線", 10000);
   await sleep(500);
@@ -308,6 +311,7 @@ try {
   const lineY = (x) => 285 - Math.abs(x - 320) * 0.3;
   check("M3 使う点は、襟の線より上で、枠の中だけ", ["neck", "notch"].every((k) => during.regions[k].points.every((p) => p.y < lineY(p.x) + 3 && p.y >= during.regions[k].box.y - 2 && p.y <= during.regions[k].box.y + during.regions[k].box.h + 2)), JSON.stringify(during.regions.notch.points.map((p) => [Math.round(p.x), Math.round(p.y)])));
   check("M4 測定中は、止める・つまみ・全体の切り替えが使えず、「中止」が出る", await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`));
+  check("MG2 測定中は、一番上の欄に「測定中」", (await merged()).rate === "測定中", JSON.stringify(await merged()));
   await click("cancel"); await sleep(300);
   check("M5 中止すると、結果は出ず、元に戻る", !(await st()).measuring && (await st()).last === null && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("pause").disabled && !document.getElementById("slider").disabled`));
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる", 8000);
@@ -316,6 +320,11 @@ try {
   const r = await st();
   check("M6 首と胸骨上窩の両方で、15 ± 1 回/分", r.last.neck.ok && r.last.notch.ok && Math.abs(r.last.neck.bpm - 15) <= 1 && Math.abs(r.last.notch.bpm - 15) <= 1, JSON.stringify(r.last));
   check("M7 結果と使った点の数が、右の欄に出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNeck")) && /^1[456]\.\d\(判定\)$/.test(await text("#brNotch")) && /使った点 \d+ 個/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
+  const mg = await merged(), sum = r.merge;
+  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠、そろった数の説明)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && /^使った結果 \d+ 個のうち \d+ 個が同じ回数$/.test(mg.note) && sum.used >= 6 && mg.inView, JSON.stringify([mg, sum]));
+  await click("details"); await sleep(200);
+  check("MG4 「計算結果を隠す」でも、まとめの呼吸数は残る", (await merged()).shown && (await merged()).rate === mg.rate);
+  await click("details"); await sleep(200);
   const waves = await ev(`["waveNeck","waveNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M8 2つの波形が描かれる", waves.every((n) => n > 500), JSON.stringify(waves));
   const notes = [await text("#waveNeckNote"), await text("#waveNotchNote")];
@@ -349,6 +358,9 @@ try {
   await waitFor(`!window.__breath2().measuring`, "測定の終わり(2)", 30000);
   const r2 = await st();
   check("M11 動いた・見えない時間が多いと、判定にせず「参考」(または測れません)と理由", !r2.last.neck.ok && !r2.last.notch.ok && r2.last.neck.reason === "moved" && /^([\d.]+\(参考\)|測れません)$/.test(await text("#brNeck")) && /大きく動いた/.test(await text("#brNeckNote")), JSON.stringify(r2.last));
+
+  const mg2 = await merged();
+  check("MG5 顔が長く見えない測定では、まとめは「(参考)」か「測れません」(緑にしない)", mg2.cls !== "ok" && (mg2.unit === "回/分(参考)" || mg2.rate === "測れません"), JSON.stringify([mg2, r2.merge]));
 
   const notes2 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M12 動いた時も、波形の欄に状況が出る", notes2.every((t) => /大きく動いた時間 \d+%/.test(t)), JSON.stringify(notes2));
