@@ -3,7 +3,11 @@
 //   A. 本物の顔の部品が読み込めて、動くか(偽の映像には顔が無い)
 //   B. 作り物の顔の点(?fake=1)で、範囲と特徴点の表示を確かめる
 //   PERSON=<人物の写真> を付けると、その写真を映像にして、本物の部品3つも試す(写真は保存しない)
-//   実行: node app_smoke_test.mjs     ポート: 8790(静的サーバ)、9347(Edge の遠隔操作)
+//   実行: node app_smoke_test.mjs            全部(組に分けて、1つずつ)。JOBS=3 などで同時に流せるが、
+//         映像の処理が遅くなって(3組で毎秒約18コマ→約5コマ)、誤った NG が出る
+//         node app_smoke_test.mjs 測定 手ぶれ   その組だけ(組の名前は GROUPS)。all なら、全部を順番に
+//   ふだんは、直した所の組だけを流す
+//   ポートは、空いている番号を自動で使う
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,8 +18,31 @@ import { makeTexture } from "./test_images.mjs";
 import { makeFace } from "./test_face.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const HTTP_PORT = 8790, CDP_PORT = 9347;
-const BASE = "http://127.0.0.1:" + HTTP_PORT + "/";
+
+// ---- 組に分けて、同時に流す ----
+const GROUPS = ["手ぶれ", "測定", "肩", "鼻", "画面", "肩の動き", "枠"];   // 時間のかかる組から先に始める
+const args = process.argv.slice(2), unknown = args.filter((a) => a !== "all" && !GROUPS.includes(a));
+if (unknown.length) { console.log("知らない組: " + unknown.join(" ") + "(使えるのは " + GROUPS.join(" ") + " all)"); process.exit(2); }
+if (args.length !== 1 && !args.includes("all")) {
+  const jobs = Math.max(1, Number(process.env.JOBS) || 1), queue = GROUPS.filter((g) => !args.length || args.includes(g)), began = Date.now();
+  let ok = 0, ng = 0, broken = 0;
+  const runOne = (group) => new Promise((resolve) => {
+    const from = Date.now(), child = spawn(process.execPath, [fileURLToPath(import.meta.url), group], { env: process.env });
+    const chunks = [];
+    child.stdout.on("data", (d) => chunks.push(d)); child.stderr.on("data", (d) => chunks.push(d));
+    child.on("close", (code) => {
+      const out = Buffer.concat(chunks).toString("utf8"), lines = out.split("\n");
+      console.log("\n== " + group + "(" + Math.round((Date.now() - from) / 1000) + " 秒)\n" + out.trimEnd());
+      ok += lines.filter((l) => l.startsWith("OK ")).length; ng += lines.filter((l) => l.startsWith("NG ")).length;
+      if (code !== 0) broken++;
+      resolve();
+    });
+  });
+  await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await runOne(queue.shift()); }));
+  console.log("\n合計 OK " + ok + " / NG " + ng + " / " + Math.round((Date.now() - began) / 1000) + " 秒" + (broken ? "\n失敗した組: " + broken : "\nすべて OK"));
+  process.exit(broken ? 1 : 0);
+}
+const want = (group) => args.includes("all") || args.includes(group);
 const EDGE = process.env.EDGE_PATH || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".task": "application/octet-stream" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +57,8 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-store" });
   res.end(fs.readFileSync(file));
 });
-await new Promise((r) => server.listen(HTTP_PORT, "127.0.0.1", r));
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const HTTP_PORT = server.address().port, BASE = "http://127.0.0.1:" + HTTP_PORT + "/";
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "breath2_smoke_"));
 const Y4M = path.join(profile, "fake_camera.y4m");
@@ -43,7 +71,7 @@ const Y4M = path.join(profile, "fake_camera.y4m");
   fs.writeFileSync(Y4M, Buffer.concat(parts));
 }
 const edge = spawn(EDGE, ["--headless=new", "--disable-gpu", "--no-first-run", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--use-file-for-fake-video-capture=" + Y4M,
-  "--remote-debugging-port=" + CDP_PORT, "--user-data-dir=" + profile, "about:blank"], { stdio: "ignore" });
+  "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"], { stdio: "ignore" });
 async function cleanup() {
   try { execSync("taskkill /PID " + edge.pid + " /T /F", { stdio: "ignore" }); } catch {}
   // Edge は、起動した物と別の番号で動き続けることがある。この試験の一時フォルダを使っている物だけを止める
@@ -54,7 +82,8 @@ async function cleanup() {
 }
 
 try {
-  let targets = null;
+  let targets = null, CDP_PORT = 0;
+  for (let i = 0; i < 120 && !CDP_PORT; i++) { try { CDP_PORT = Number(fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]); } catch {} if (!CDP_PORT) await sleep(250); }
   for (let i = 0; i < 60 && !targets; i++) { try { targets = await (await fetch("http://127.0.0.1:" + CDP_PORT + "/json")).json(); } catch { await sleep(250); } }
   if (!targets) throw new Error("Edge に、つながりません");
   const page = targets.find((t) => t.type === "page");
@@ -122,6 +151,13 @@ try {
   const st = () => ev("window.__breath2()");
   const load = async (query = "") => { await send("Page.navigate", { url: BASE + query }); await sleep(200); await waitFor(`document.readyState === "complete" && !!window.__breath2`, "読み込み").catch((e) => { throw new Error(e.message + (pageErrors.length ? " | 画面のエラー: " + pageErrors.join(" | ") : "")); }); };
 
+  // ---- どの組でも使う小道具 ----
+  const F = { w: 640, h: 480 };
+  const setFace = (o) => ev(`window.__face = ${o ? JSON.stringify(makeFace({ frame: F, ...o })) : "null"}; true`);
+  const click = (id) => ev(`document.getElementById("${id}").click(); true`);
+  const startM = async () => { await click("measure"); await waitFor(`window.__breath2().measuring`, "準備の後の開始", 8000); };
+
+  if (want("枠")) {
   // ---- A. 本物の顔の部品 ----
   await load();
   await waitFor(`document.getElementById("video").videoWidth > 0`, "偽のカメラの映像");
@@ -136,8 +172,6 @@ try {
   // ---- B. 作り物の顔 ----
   await load("?fake=1");
   await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備");
-  const F = { w: 640, h: 480 };
-  const setFace = (o) => ev(`window.__face = ${o ? JSON.stringify(makeFace({ frame: F, ...o })) : "null"}; true`);
   const ready = `(() => { const r = window.__breath2().regions; return r.neck?.points?.length > 5 && r.notch?.points?.length > 5; })()`;
   await setFace({ cx: 320, top: 50, h: 160, w: 120 });
   await waitFor(ready, "2つの枠の点");
@@ -282,9 +316,9 @@ try {
   await waitFor(`document.getElementById("skinNeck").textContent === "—" && document.getElementById("skinNotchNote").textContent === ""`, "顔が無い時は「—」", 8000);
   check("P5 顔が無い時は、「—」になる", true);
 
+  }
+  if (want("測定")) {
   // ---- 呼吸の測定(M1) ----
-  const click = (id) => ev(`document.getElementById("${id}").click(); true`);
-  const startM = async () => { await click("measure"); await waitFor(`window.__breath2().measuring`, "準備の後の開始", 8000); };
   await load("?gum=breath&fake=1&sec=28&prep=1");
   await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(測定)");
   check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
@@ -333,22 +367,25 @@ try {
   check("M15 ピラミッドでも、首と胸骨上窩の両方で 15 ± 1 回/分", r.last.neck.pyr.ok && r.last.notch.pyr.ok && Math.abs(r.last.neck.pyr.bpm - 15) <= 1 && Math.abs(r.last.notch.pyr.bpm - 15) <= 1 && pyr.every((t) => /^今の判定: 1[456]\.\d\(判定\)。スペクトル平均: 1[456]\.\d\(判定\)。正弦波フィット: .*。前半 [\d.]+ \/ 後半 [\d.]+ 回\(参考\)。対象の画素/.test(t)), JSON.stringify([r.last.neck.pyr, r.last.notch.pyr, pyr]));
   const pyrWaves = await ev(`["pyrNeck","pyrNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M16 ピラミッドの2つの波形も描かれる", pyrWaves.every((n) => n > 500), JSON.stringify(pyrWaves));
-  const scores = await ev(`["waveNeck", "pyrNeck", "phaseNeck", "waveNotch", "pyrNotch", "phaseNotch"].map((id) => document.getElementById(id + "Score")?.textContent)`);
-  check("M16b 首と胸骨上窩の6つの波形の上に、点数と内訳が出る。きれいな 15回/分の点の波形は 80点以上", scores.every((t) => /^点数 (\d+ [/] 100[(]周期|—)/.test(t || "")) && [scores[0], scores[3]].every((t) => Number(t.split(" ")[1]) >= 80), JSON.stringify(scores));
+  const scores = await ev(`["waveNeck", "pyrNeck", "phaseNeck", "waveNotch", "pyrNotch", "phaseNotch", "projNeck", "projNotch"].map((id) => document.getElementById(id + "Score")?.textContent)`);
+  check("M16b 首と胸骨上窩の8つの波形の上に、点数と内訳が出る。きれいな 15回/分の点の波形は 80点以上", scores.every((t) => /^点数 (\d+ [/] 100[(]周期|—)/.test(t || "")) && [scores[0], scores[3]].every((t) => Number(t.split(" ")[1]) >= 80), JSON.stringify(scores));
   check("M16c 大きく動いた時間の内訳のグラフは無い", await ev(`!["movedStep", "movedLost", "movedShift", "movedSpans", "movedNote"].some((id) => document.getElementById(id)) && !document.body.textContent.includes("大きく動いた時間の内訳")`));
   const table = {};
-  for (const id of ["cNowWave", "cNowPyr", "cNowPhase", "cAvgWave", "cAvgPyr", "cAvgPhase"]) table[id] = await text("#" + id);
-  check("M18 比較の表の6マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\(判定\)\n?上窩 1[456]\.\d\(判定\)$/.test(t)), JSON.stringify(table));
+  for (const id of ["cNowWave", "cNowPyr", "cNowPhase", "cNowProj", "cAvgWave", "cAvgPyr", "cAvgPhase", "cAvgProj"]) table[id] = await text("#" + id);
+  check("M18 比較の表の8マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\(判定\)\n?上窩 1[456]\.\d\(判定\)$/.test(t)), JSON.stringify(table));
   const specs = await ev(`["specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, green = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 220 && d[i + 1] > 220 && d[i + 2] > 220) white++; if (d[i + 1] > 180 && d[i] < 120 && d[i + 2] < 180) green++; } return [white, green]; })`);
   const extra = {};
-  for (const id of ["cSineWave", "cSinePyr", "cSinePhase"]) extra[id] = await text("#" + id);
-  check("M22 正弦波フィットの3マスとも、首と上窩が 15 ± 1 回/分(参考)", Object.values(extra).every((t) => /^首 1[456]\.\d\(参考\)\n?上窩 1[456]\.\d\(参考\)$/.test(t)) && /正弦波フィット: 1[456]\.\d\(参考\)。/.test(await text("#waveNeckNote")), JSON.stringify(extra));
+  for (const id of ["cSineWave", "cSinePyr", "cSinePhase", "cSineProj"]) extra[id] = await text("#" + id);
+  check("M22 正弦波フィットの4マスとも、首と上窩が 15 ± 1 回/分(参考)", Object.values(extra).every((t) => /^首 1[456]\.\d\(参考\)\n?上窩 1[456]\.\d\(参考\)$/.test(t)) && /正弦波フィット: 1[456]\.\d\(参考\)。/.test(await text("#waveNeckNote")), JSON.stringify(extra));
   const neckLabels = (await st()).specLabels;
-  check("M23 首と胸骨上窩のグラフに、3つの方法の山の数値が出る", ["neck", "notch"].every((k) => neckLabels[k]?.length === 3 && /^点 1[456]\.\d回\/分/.test(neckLabels[k][0]) && /^ピラミッド 1[456]\.\d回\/分/.test(neckLabels[k][1]) && /^位相 1[456]\.\d回\/分/.test(neckLabels[k][2])), JSON.stringify(neckLabels));
+  check("M23 首と胸骨上窩のグラフに、4つの方法の山の数値が出る", ["neck", "notch"].every((k) => neckLabels[k]?.length === 4 && /^射影 1[456]\.\d回\/分/.test(neckLabels[k][3]) && /^点 1[456]\.\d回\/分/.test(neckLabels[k][0]) && /^ピラミッド 1[456]\.\d回\/分/.test(neckLabels[k][1]) && /^位相 1[456]\.\d回\/分/.test(neckLabels[k][2])), JSON.stringify(neckLabels));
   check("M19 スペクトルのグラフに、点とピラミッドの線が描かれる", specs.every(([w, g]) => w > 100 && g > 100), JSON.stringify(specs));
   const phase = [await text("#phaseNeckNote"), await text("#phaseNotchNote")];
   const phaseWaves = await ev(`["phaseNeck","phaseNotch","specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 160 && d[i + 2] > 120 || (id.startsWith("phase") && Math.abs(d[i] - d[i + 2]) > 100)) n++; return n; })`);
   check("M21 位相の波形と欄の文、グラフの桃色の線が出る", phase.every((t) => /^今の判定: 1[456]\.\d\(判定\)。.*対象の区画/.test(t)) && phaseWaves[0] > 500 && phaseWaves[1] > 500 && phaseWaves[2] > 100 && phaseWaves[3] > 100, JSON.stringify([phase, phaseWaves]));
+  const proj = [await text("#projNeckNote"), await text("#projNotchNote")];
+  const projWaves = await ev(`["projNeck","projNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
+  check("M24 縦の射影でも、首と胸骨上窩の両方で 15 ± 1 回/分。欄の文と波形が出る", r.last.neck.proj.ok && r.last.notch.proj.ok && Math.abs(r.last.neck.proj.bpm - 15) <= 1 && Math.abs(r.last.notch.proj.bpm - 15) <= 1 && proj.every((t) => /^今の判定: 1[456]\.\d\(判定\)。.*対象の帯 \d+ 本/.test(t)) && projWaves.every((n) => n > 500), JSON.stringify([r.last.neck.proj, r.last.notch.proj, proj, projWaves]));
   check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
   await startM(); await sleep(4000);
@@ -392,6 +429,8 @@ try {
   await waitFor(`!window.__breath2().preparing`, "準備の終わり", 8000); await sleep(300);
   check("R4 準備の終わりに枠が固定されていなければ、開始しないで理由を出す", !(await st()).measuring && !(await st()).preparing && /固定されていなかった/.test(await text("#measureNote")), await text("#measureNote"));
 
+  }
+  if (want("肩")) {
   // ---- 肩の線 ----
   {
   await load("?gum=shoulder&fake=1&seg=fake&prep=1&sec=10");
@@ -487,6 +526,8 @@ try {
     }
   }
 
+  }
+  if (want("肩の動き")) {
   // ---- 肩の動きの測定 ----
   {
     await load("?gum=shoulder&move=1&fake=1&seg=fake&prep=1&sec=28");
@@ -508,6 +549,8 @@ try {
     check("H14 右肩と左肩のグラフに、黄緑の線が描かれる", specs2.every((n) => n > 300), JSON.stringify(specs2));
   }
 
+  }
+  if (want("鼻")) {
   // ---- 鼻翼の測定 ----
   {
     await load("?gum=nose&fake=1&prep=1&sec=28");
@@ -566,6 +609,8 @@ try {
     }
   }
 
+  }
+  if (want("画面")) {
   // ---- 測る位置を選ぶ別窓 ----
   {
     const vis = (cls) => ev(`[...document.querySelectorAll(".${cls}")].filter((e) => getComputedStyle(e).display !== "none").length`);
@@ -725,6 +770,8 @@ try {
     await click("cancel"); await sleep(500);
   }
 
+  }
+  if (want("手ぶれ")) {
   // ---- 手ぶれの補正(肩だけ) ----
   {
     const measureShake = async (gum, on, sec) => {
@@ -759,9 +806,9 @@ try {
     await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ、すべて)", 90000); await sleep(300);
     const w = await st();
     console.log("   (参考) 枠: 補正なし " + JSON.stringify(w.lastRaw) + " あり " + JSON.stringify(w.lastFix) + " " + JSON.stringify(w.lastShake));
-    const methods = ["result", "pyr", "phase"], fixedOk = ["neck", "notch"].flatMap((k) => methods.map((m) => near(w.lastFix?.[k]?.[m], 15)));
-    check("SH8 首と胸骨上窩の3つの方法すべてで、補正すると 15 ± 1 回/分(6つのうち5つ以上)。点の動きの補正なしは、手ぶれの速さ(23 か 32)になる", fixedOk.filter(Boolean).length >= 5 && ["neck", "notch"].every((k) => near(w.lastRaw[k].result, 23) || near(w.lastRaw[k].result, 32.2)), JSON.stringify([w.lastRaw, w.lastFix]));
-    const scores = await ev(`["waveNeck", "pyrNeck", "phaseNeck", "waveNotch"].map((id) => document.getElementById(id + "Score").textContent)`);
+    const methods = ["result", "pyr", "phase", "proj"], fixedOk = ["neck", "notch"].flatMap((k) => methods.map((m) => near(w.lastFix?.[k]?.[m], 15)));
+    check("SH8 首と胸骨上窩の4つの方法すべてで、補正すると 15 ± 1 回/分(8つのうち7つ以上)。点の動きの補正なしは、手ぶれの速さ(23 か 32)になる", fixedOk.filter(Boolean).length >= 7 && ["neck", "notch"].every((k) => near(w.lastRaw[k].result, 23) || near(w.lastRaw[k].result, 32.2)), JSON.stringify([w.lastRaw, w.lastFix]));
+    const scores = await ev(`["waveNeck", "pyrNeck", "phaseNeck", "waveNotch", "projNeck"].map((id) => document.getElementById(id + "Score").textContent)`);
     check("SH9 波形の上に、補正なしと補正ありの点数を並べ、表の2行目に補正の回数を出す", scores.every((t) => /^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: .*[(]参考[)] 点数 |^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: 測れません/s.test(t)) && /^首 .*\n首補正 .*\n上窩 .*\n上窩補正 /.test(await text("#cNowWave")), JSON.stringify([scores, await text("#cNowWave")]));
     if (process.env.SHOT) { await ev(`document.getElementById("waveNeck").scrollIntoView(); window.scrollBy(0, -90); true`); await sleep(400); fs.writeFileSync(path.join(process.env.SHOT, "steady_waves.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); }
     // 鼻すじと鼻翼も
@@ -784,6 +831,8 @@ try {
     await click("cancel"); await sleep(300);
   }
 
+  }
+  if (want("枠")) {
   // ---- カメラの映す広さ ----
   {
     const open = async (q) => { await load(q); await waitFor(`/映像: /.test(document.getElementById("cameraInfo").textContent)`, "映像の大きさ " + q); await sleep(300); return ev(`({ info: document.getElementById("cameraInfo").textContent, asked: window.__asked, swap: document.getElementById("cameraSwap").hidden ? null : document.getElementById("cameraSwap").getAttribute("href"), over: document.documentElement.scrollWidth })`); };
@@ -805,11 +854,12 @@ try {
   await load("?gum=deny&fake=1");
   check("R5 指定しなければ、測定は15秒", /測定開始\(15秒\)/.test(await text("#measure")), await text("#measure"));
   await load("?gum=deny&fake=1");
-  check("M17 ピラミッドの欄も、測定の前は「測定していません」", (await text("#pyrNeckNote")) === "測定していません" && (await text("#pyrNotchNote")) === "測定していません");
+  check("M17 ピラミッドと縦の射影の欄も、測定の前は「測定していません」", (await text("#pyrNeckNote")) === "測定していません" && (await text("#pyrNotchNote")) === "測定していません" && (await text("#projNeckNote")) === "測定していません" && (await text("#projNotchNote")) === "測定していません");
   check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgPhase")) === "—" && (await text("#phaseNeckNote")) === "測定していません");
   check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
   check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));
+  }
   check("C2 外部への通信がない", [...hosts].every((h) => h === "127.0.0.1:" + HTTP_PORT), [...hosts].join(" "));
   check("C3 画面のエラーがない", pageErrors.length === 0, pageErrors.join(" | "));
 } catch (e) {

@@ -92,6 +92,17 @@ export function pyramidText(total, result = null, unit = "画素", min = PYR.min
   return summaryText(result) + note + detail;
 }
 
+// 縦の射影の波形の欄の説明。total: 使える帯の数(測定していなければ null)、result: 結果(まだなら null)
+export function projectionText(total, result = null) {
+  if (total === null) return "測定していません";
+  if (total < BR.minSel) return "波を作れません: 襟の線より上で使える帯が少なすぎます(" + total + " 本。" + BR.minSel + " 本以上が必要)";
+  if (!result) return "対象の帯 " + total + " 本。波形は、測定の終わりに計算します";
+  const q = result.quality, pct = (v) => Math.round(v * 100) + "%";
+  const note = !result.wave.length ? "波を作れません: 上下のずれが見つからないか、時間が足りません。"
+    : result.reference ? (q.unfiltered ? "参考(灰色): ほとんどの区間で顔がずれていたため、除かずに計算しました。頭の動きかもしれません。" : "参考(灰色): はっきりした動きが足りません。呼吸ではないかもしれません。") : "";
+  return summaryText(result) + note + "対象の帯 " + total + " 本 / 周期のはっきりした動き " + q.used + " 本(" + BR.minSel + " 本以上が必要)/ 大きく動いた時間 " + pct(q.moved);
+}
+
 // 肩の線の波形の欄の説明。count: 追う列の数(測定していなければ null。帯がなければ 0)、result: 結果(まだなら null)
 export function shoulderWaveText(count, result = null) {
   if (count === null) return "測定していません";

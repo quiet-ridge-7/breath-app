@@ -18,7 +18,7 @@ const W = 150, H = 70, all = () => true;
 }
 {
   const p = createProjection(W, H, all), none = createProjection(W, H, () => false), upper = createProjection(W, H, (x, y) => y < 15);
-  check("J4 使ってよい場所がない、または行が少なすぎる時は、使えない", p.usable && p.total === W * H && !none.usable && !upper.usable, String(p.total));
+  check("J4 使ってよい場所がない、または行が少なすぎる時は、使えない", p.usable && p.total === PROJ.strips && !none.usable && !upper.usable, String(p.total));
 }
 function run({ sec = 15, fps = 12, motion = () => 0, noise = 3, seed = 1, away = () => false, gain = () => 1 } = {}) {
   const tex = makeTexture(7 + seed, 6, 60), p = createProjection(W, H, all);
@@ -31,7 +31,7 @@ function run({ sec = 15, fps = 12, motion = () => 0, noise = 3, seed = 1, away =
 const breathe = (bpm, a) => (t) => a * Math.sin((2 * Math.PI * bpm * t) / 60);
 {
   const a = run({ motion: breathe(15, 0.3) });
-  check("J5 画像から通しで: 15 回/分(0.3 画素)を、±1 で当てる", a.avg.ok && Math.abs(a.avg.bpm - 15) <= 1 && a.strips === PROJ.strips, info(a));
+  check("J5 画像から通しで: 15 回/分(0.3 画素)を、±1 で当てる", a.avg.ok && Math.abs(a.avg.bpm - 15) <= 1, info(a));
 }
 {
   const a = run({ motion: (t) => 0.6 * t + breathe(15, 0.3)(t) });   // 15秒で 9画素、ゆっくり下がりながら呼吸

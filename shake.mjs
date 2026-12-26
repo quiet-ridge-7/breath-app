@@ -144,7 +144,7 @@ export function compareSteady(last, row) {
 export const sameAsShake = (last, opt = SHAKE) => (last.sides || []).filter((side) => { const v = last.steady[side]?.rough; return v != null && last.shake.rates?.some((r) => Math.abs(r - v) <= opt.sameRate); });
 
 // 肩のほかの、補正した結果のうち、回数が手ぶれに近い速さの方法の名前。last.fix: { neck: { result, pyr, phase }, notch: {…}, extras: { nose, bridge } }
-export const FIX_NAMES = { neck: "首の", notch: "胸骨上窩の", result: "点の動き", pyr: "ピラミッド", phase: "位相", nose: "鼻翼", bridge: "鼻すじ" };
+export const FIX_NAMES = { neck: "首の", notch: "胸骨上窩の", result: "点の動き", pyr: "ピラミッド", phase: "位相", proj: "縦の射影", nose: "鼻翼", bridge: "鼻すじ" };
 export function fixedSameAsShake(last, opt = SHAKE) {
   if (!last.fix) return [];
   const list = Object.entries(last.fix).flatMap(([key, group]) => Object.entries(group).map(([kind, r]) => [(key === "extras" ? "" : FIX_NAMES[key]) + FIX_NAMES[kind], r]));

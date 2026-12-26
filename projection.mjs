@@ -50,7 +50,7 @@ export function createProjection(w, h, accept, opt = PROJ) {
     }
     if (longest.length >= opt.minRows) strips.push(longest);
   }
-  const total = strips.reduce((s, rows) => s + rows.reduce((t, row) => t + row.length, 0), 0), usable = strips.length >= BR.minSel;
+  const total = strips.length, usable = total >= BR.minSel;   // total: 使える帯の数
   const refs = strips.map(() => null), offset = new Float64Array(strips.length), last = new Float64Array(strips.length);
   const done = [];          // 1秒10点にならした値
   let bin = null;
@@ -71,11 +71,11 @@ export function createProjection(w, h, accept, opt = PROJ) {
     });
   }
 
-  // いままでの分で、波と回数を計算する。返り値: breath.mjs の analyze の結果 + strips(使った帯の数)
+  // いままでの分で、波と回数を計算する。返り値: breath.mjs の analyze の結果
   function result() {
     const frames = bin ? [...done, close(bin)] : done;
     const samples = frames.map((f) => ({ t: f.t, v: f.v, ok: f.ok, moved: f.away, away: f.away }));
-    return { ...analyze(samples, { ...BR, keys: ["v"], average: true }), strips: strips.length };
+    return analyze(samples, { ...BR, keys: ["v"], average: true });
   }
 
   return { total, usable, add, result, get frames() { return done.length + (bin ? 1 : 0); } };

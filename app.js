@@ -1,4 +1,4 @@
-// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / shoulder / measure / breath / pyramid / phase / shoulder_track / nose / pose。
+// app.js — カメラ、顔の点、首の枠と胸骨上窩の枠、特徴点、襟の線、呼吸の測定。計算は guide / track / collar / shoulder / measure / breath / pyramid / phase / projection / shoulder_track / nose / pose。
 import { OLD_VIDEO, WIDE_VIDEO, useWide, widestZoom, cameraText } from "./camera.mjs";
 import { createFaceLandmarker } from "./face_setup.mjs";
 import { createSelfieSegmenter } from "./segment_setup.mjs";
@@ -16,10 +16,11 @@ import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSu
 import { noseRegion, createNoseTracker, bridgeRegion, createBridgeTracker } from "./nose.mjs";
 import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, placesText, hiddenParts } from "./places.mjs";
 import { PHASE, createPhase } from "./phase.mjs";
+import { createProjection } from "./projection.mjs";
 import { collectItems, mergeRates, mergeText } from "./merge.mjs";
-import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
+import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, pyramidText, projectionText, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-19";
+export const VERSION = "M2-20";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -422,9 +423,9 @@ function endPrepare() {
   if (!state.lock.locked) setText("measureNote", "準備の終わりに枠が固定されていなかったので、開始しませんでした。動かずに、もう一度押してください");
 }
 
-const waveId = (key, kind) => kind + (key === "neck" ? "Neck" : "Notch");   // kind: "wave"(点の動き)、"pyr"(ピラミッド)、"phase"(位相)
-// 点を使わない2つの方法。終わりに1回だけ計算する
-const IMAGE_METHODS = { pyr: { make: createPyramid, text: (total, r) => pyramidText(total, r) }, phase: { make: createPhase, text: (total, r) => pyramidText(total, r, "区画", PHASE.minBlocks) } };
+const waveId = (key, kind) => kind + (key === "neck" ? "Neck" : "Notch");   // kind: "wave"(点の動き)、"pyr"(ピラミッド)、"phase"(位相)、"proj"(縦の射影)
+// 点を使わない3つの方法。終わりに1回だけ計算する
+const IMAGE_METHODS = { pyr: { make: createPyramid, text: (total, r) => pyramidText(total, r) }, phase: { make: createPhase, text: (total, r) => pyramidText(total, r, "区画", PHASE.minBlocks) }, proj: { make: createProjection, text: (total, r) => projectionText(total, r) } };
 const KINDS = ["wave", ...Object.keys(IMAGE_METHODS)];
 const showWaveNote = (key, text, kind = "wave") => setText(waveId(key, kind) + "Note", text);
 const REFERENCE_COLOR = "#a0a0a0";
@@ -485,12 +486,12 @@ function drawCanvas(c, result, color, fixed = null) {
 }
 
 // 比べる方法。result: 測定の結果の中の名前。color: スペクトルのグラフの線の色
-const METHODS = [{ result: "result", id: "Wave", color: "#ffffff" }, { result: "pyr", id: "Pyr", color: "#3ddc84" }, { result: "phase", id: "Phase", color: "#ff6fb5" }];
+const METHODS = [{ result: "result", id: "Wave", color: "#ffffff" }, { result: "pyr", id: "Pyr", color: "#3ddc84" }, { result: "phase", id: "Phase", color: "#ff6fb5" }, { result: "proj", id: "Proj", color: "#ffd54f" }];
 
 // 平均したスペクトル(毎分 3〜45 回)。方法ごとに、範囲の中のいちばん高い所を、同じ高さにそろえて重ねる
 const SPEC = { from: 3, to: 45 }, SPEC_LABEL = 22;   // SPEC_LABEL: 山の数値1行の高さ
-const METHOD_NAMES = { result: "点", pyr: "ピラミッド", phase: "位相" };
-// グラフごとの、線にする方法。首と胸骨上窩は3つの方法、右肩と左肩は肩の線
+const METHOD_NAMES = { result: "点", pyr: "ピラミッド", phase: "位相", proj: "射影" };
+// グラフごとの、線にする方法。首と胸骨上窩は4つの方法、右肩と左肩は肩の線
 const SPEC_GRAPHS = {
   ...Object.fromEntries(KEYS.map((key) => [key, { id: key === "neck" ? "specNeck" : "specNotch", series: () => METHODS.map((m) => ({ name: METHOD_NAMES[m.result], color: m.color, avg: state.last?.[key]?.[m.result]?.avg })) }])),
   ...Object.fromEntries(Object.keys(SIDES).map((side) => [side, { id: side === "right" ? "specRight" : "specLeft", series: () => [{ name: "肩", color: SH_COLOR, avg: state.last?.shoulders?.[side]?.avg }, ...(state.last?.steady?.[side]?.avg ? [{ name: "補正", color: SHAKE_COLOR, avg: { ...state.last.steady[side].avg, ok: false } }] : [])] }])),
@@ -509,7 +510,7 @@ function drawSpectrum(key) {
     if (!avg?.spectrum.power.length) return;
     const pts = avg.spectrum.freqs.map((f, k) => ({ bpm: f * 60, p: avg.spectrum.power[k] })).filter((p) => p.bpm >= SPEC.from && p.bpm <= SPEC.to);
     const top = Math.max(...pts.filter((p) => p.bpm >= BR.lo * 60 && p.bpm <= BR.hi * 60).map((p) => p.p)) || 1;
-    g.strokeStyle = item.color; g.lineWidth = series.length > 1 ? Math.max(1.8, 7 - 2.5 * index) : 3; g.setLineDash(avg.reference ? [6, 5] : []); g.beginPath();   // 後の線ほど細く(重なっても見える)
+    g.strokeStyle = item.color; g.lineWidth = series.length > 1 ? Math.max(1.5, 8 - 2.2 * index) : 3; g.setLineDash(avg.reference ? [6, 5] : []); g.beginPath();   // 後の線ほど細く(重なっても見える)
     pts.forEach((p, i) => { const x = px(p.bpm), y = H - 22 - Math.min(1.05, p.p / top) * (H - 30 - top0); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
     g.stroke(); g.setLineDash([]);
     const text = peakLabel(item.name, avg);
@@ -689,7 +690,7 @@ function measureFrame(now) {
 // 終わりの計算。1つずつ計算して、そのたびに画面を描き直す。途中で中止されたら、やめる
 async function finishMeasure(m) {
   const used = Object.keys(m.boxes), sides = Object.keys(m.shoulders), steps = [...used.flatMap((key) => KINDS.map((kind) => [key, kind])), ...sides.map((side) => [side, "shoulder"]), ...Object.keys(m.extras).map((name) => [name, "extra"])], done = { keys: used, sides, shoulders: {}, steady: {}, shake: null, fix: m.shake?.tracker.usable ? { extras: {} } : null, extras: {} };
-  for (const key of used) { done[key] = { count: m.boxes[key].count, frames: m.boxes[key].samples.length, result: null, pyr: null, phase: null }; if (done.fix) done.fix[key] = {}; }
+  for (const key of used) { done[key] = { count: m.boxes[key].count, frames: m.boxes[key].samples.length, result: null, pyr: null, phase: null, proj: null }; if (done.fix) done.fix[key] = {}; }
   // 重い計算の間に、画面を描き直す。途中で中止されたら false
   const pause = async () => { await new Promise((resolve) => setTimeout(resolve, 30)); return state.measure === m; };
   for (let i = 0; i < steps.length; i++) {
@@ -861,10 +862,10 @@ window.__breath2 = () => ({
   useBridge: state.use.bridge, bridge: extraNow("bridge"), lastBridge: extraLast("bridge"),
   specLabels: JSON.parse(JSON.stringify(state.specLabels)),
   lastFix: state.last?.fix && Object.fromEntries(Object.entries(state.last.fix).map(([key, group]) => [key, Object.fromEntries(Object.entries(group).map(([kind, r]) => [kind, r.rough]))])),
-  lastRaw: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { frames: state.last[k].frames, result: state.last[k].result?.rough ?? null, pyr: state.last[k].pyr?.rough ?? null, phase: state.last[k].phase?.rough ?? null }])),
+  lastRaw: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { frames: state.last[k].frames, result: state.last[k].result?.rough ?? null, pyr: state.last[k].pyr?.rough ?? null, phase: state.last[k].phase?.rough ?? null, proj: state.last[k].proj?.rough ?? null }])),
   steady: state.steady, shaking: state.measure?.shake ? { count: state.measure.shake.tracker.count, usable: state.measure.shake.tracker.usable, frames: state.measure.shake.moves.length } : null, lastShake: state.last?.shake ?? null, lastSteady: state.last && Object.fromEntries(Object.entries(state.last.steady).map(([side, r]) => [side, r && { ok: r.ok, rough: r.rough, reason: r.reason, frames: state.last.shake.frames }])),
   lastShoulders: state.last && Object.fromEntries(Object.entries(state.last.shoulders).map(([side, r]) => [side, r && { ok: r.ok, bpm: r.bpm, rough: r.rough, reason: r.reason, tracked: r.quality.tracked }])),
-  last: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, rough: state.last[k].result?.rough ?? null, sine: state.last[k].result?.sine?.rough ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used } }])),
+  last: state.last && Object.fromEntries(state.last.keys.map((k) => [k, { count: state.last[k].count, ok: state.last[k].result?.ok ?? false, bpm: state.last[k].result?.bpm ?? null, reason: state.last[k].result?.reason ?? null, rough: state.last[k].result?.rough ?? null, sine: state.last[k].result?.sine?.rough ?? null, moved: state.last[k].result?.quality.moved ?? null, avg: state.last[k].result?.avg && { ok: state.last[k].result.avg.ok, bpm: state.last[k].result.avg.bpm, reason: state.last[k].result.avg.reason }, pyrAvg: state.last[k].pyr?.avg && { ok: state.last[k].pyr.avg.ok, bpm: state.last[k].pyr.avg.bpm, reason: state.last[k].pyr.avg.reason }, phase: state.last[k].phase && { ok: state.last[k].phase.ok, bpm: state.last[k].phase.bpm, reason: state.last[k].phase.reason, used: state.last[k].phase.pixels.used }, phaseAvg: state.last[k].phase?.avg && { ok: state.last[k].phase.avg.ok, bpm: state.last[k].phase.avg.bpm, reason: state.last[k].phase.avg.reason }, pyr: state.last[k].pyr && { ok: state.last[k].pyr.ok, bpm: state.last[k].pyr.bpm, reason: state.last[k].pyr.reason, reference: state.last[k].pyr.reference, used: state.last[k].pyr.pixels.used }, proj: state.last[k].proj && { ok: state.last[k].proj.ok, bpm: state.last[k].proj.bpm, reason: state.last[k].proj.reason }, projAvg: state.last[k].proj?.avg && { ok: state.last[k].proj.avg.ok, bpm: state.last[k].proj.avg.bpm, reason: state.last[k].proj.avg.reason } }])),
   collar: state.collar && state.collar.points.map((p) => ({ ...p })),
   collarInfo: state.collar && { mode: state.collar.mode, sure: state.collar.sure, why: [...state.collar.why], above: state.collar.above, below: state.collar.below },
   regions: Object.fromEntries(activeKeys().filter((k) => shown(k)).map((k) => {

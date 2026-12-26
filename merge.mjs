@@ -11,7 +11,7 @@ export const MERGE = {
   minAgree: 2,        // 「同じ」が、これ未満なら「参考」
 };
 
-export const METHOD_LABEL = { result: "点の動き", pyr: "ピラミッド", phase: "位相" };
+export const METHOD_LABEL = { result: "点の動き", pyr: "ピラミッド", phase: "位相", proj: "縦の射影" };
 
 // last: state.last(測定の結果)。位置・方法ごとに、{ name, avg } の一覧を返す。
 // 補正(手ぶれ)の結果が出ている所は、補正ありだけを使う(同じ位置を二重に数えない)
