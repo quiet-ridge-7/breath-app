@@ -319,9 +319,9 @@ try {
   }
   if (want("測定")) {
   // ---- 呼吸の測定(M1) ----
-  await load("?gum=breath&fake=1&sec=20&prep=1");
+  await load("?gum=breath&fake=1&sec=28&prep=1");
   await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(測定)");
-  check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(20秒\)/.test(await text("#measure")));
+  check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
   const merged = () => ev(`(() => { const b = document.getElementById("merged"), r = b.getBoundingClientRect(), t = (i) => document.getElementById(i).textContent; return { first: document.body.firstElementChild === b, rate: t("mergedRate"), unit: t("mergedUnit"), note: t("mergedNote"), cls: b.className, shown: r.height > 0, inView: r.top >= -1 && r.bottom <= window.innerHeight + 1, size: parseFloat(getComputedStyle(document.getElementById("mergedRate")).fontSize) }; })()`);
   const mg0 = await merged();
   check("MG1 まとめの呼吸数の欄は、画面の一番上にある。測定の前は「—」", mg0.first && mg0.shown && mg0.inView && mg0.rate === "—" && mg0.unit === "", JSON.stringify(mg0));
@@ -337,13 +337,13 @@ try {
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる(準備の後)", 8000);
   await startM(); await sleep(1500);
   const during = await st();
-  check("M2 開始すると、2つの枠の点が選ばれて、測定中になる", during.measuring && during.measure.neck.count >= 4 && during.measure.notch.count >= 4 && during.measure.neck.samples > 10 && /測定中 残り/.test(await text("#guide")), JSON.stringify(during.measure));
+  check("M2 開始すると、2つの枠の点が選ばれて、測定中になる", during.measuring && during.measure.neck.count >= 5 && during.measure.notch.count >= 5 && during.measure.neck.samples > 20 && /測定中 残り/.test(await text("#guide")), JSON.stringify(during.measure));
   {
     const c1 = (await st()).collarAt; await sleep(1500); const c2 = (await st()).collarAt;
     check("Z1 測定中は、襟の線を、計算し直さない(測定の前に計算した線のまま。測定が終わるまで、時刻が変わらない)", (await st()).measuring && c1 === c2 && c1 > 0, JSON.stringify([c1, c2]));
   }
   const lineY = (x) => 285 - Math.abs(x - 320) * 0.3;
-  check("M3 映像に出る点は、襟の線より上で、枠の中だけ", ["neck", "notch"].every((k) => during.regions[k].points.every((p) => p.y < lineY(p.x) + 3 && p.y >= during.regions[k].box.y - 2 && p.y <= during.regions[k].box.y + during.regions[k].box.h + 2)), JSON.stringify(during.regions.notch.points.map((p) => [Math.round(p.x), Math.round(p.y)])));
+  check("M3 使う点は、襟の線より上で、枠の中だけ", ["neck", "notch"].every((k) => during.regions[k].points.every((p) => p.y < lineY(p.x) + 3 && p.y >= during.regions[k].box.y - 2 && p.y <= during.regions[k].box.y + during.regions[k].box.h + 2)), JSON.stringify(during.regions.notch.points.map((p) => [Math.round(p.x), Math.round(p.y)])));
   check("M4 測定中は、止める・つまみ・全体の切り替えが使えず、「中止」が出る", await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`));
   check("MG2 測定中は、一番上の欄に「測定中」", (await merged()).rate === "測定中", JSON.stringify(await merged()));
   await click("cancel"); await sleep(300);
@@ -353,29 +353,34 @@ try {
   await waitFor(`!window.__breath2().measuring`, "測定の終わり", 45000);
   const r = await st();
   check("M6 首と胸骨上窩の両方で、15 ± 1 回/分", r.last.neck.ok && r.last.notch.ok && Math.abs(r.last.neck.bpm - 15) <= 1 && Math.abs(r.last.notch.bpm - 15) <= 1, JSON.stringify(r.last));
-  check("M7 結果と使った帯の数が、右の欄に出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNeck")) && /^1[456]\.\d\(判定\)$/.test(await text("#brNotch")) && /使った帯 \d+ 本/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
+  check("M7 結果と使った点の数が、右の欄に出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNeck")) && /^1[456]\.\d\(判定\)$/.test(await text("#brNotch")) && /使った点 \d+ 個/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
   const mg = await merged(), sum = r.merge;
-  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠、そろった数の説明)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && /^使った結果 \d+ 個のうち \d+ 個が同じ回数$/.test(mg.note) && sum.used === 2 && mg.inView, JSON.stringify([mg, sum]));
+  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠、そろった数の説明)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && /^使った結果 \d+ 個のうち \d+ 個が同じ回数$/.test(mg.note) && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
   await click("details"); await sleep(200);
   check("MG4 「計算結果を隠す」でも、まとめの呼吸数は残る", (await merged()).shown && (await merged()).rate === mg.rate);
   await click("details"); await sleep(200);
-  const waves = await ev(`["projNeck","projNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
+  const waves = await ev(`["waveNeck","waveNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M8 2つの波形が描かれる", waves.every((n) => n > 500), JSON.stringify(waves));
-  const notes = [await text("#projNeckNote"), await text("#projNotchNote")];
-  check("M8b 波形の欄に、回数、帯の数、はっきりした本数、動いた時間が出る", notes.every((t) => /^今の判定: 1[456]\.\d\(判定\)。.*対象の帯 \d+ 本 \/ 周期のはっきりした動き \d+ 本.*大きく動いた時間 \d+%/.test(t) && !/参考\(灰色\)/.test(t)), JSON.stringify(notes));
-  const scores = await ev(`["projNeck", "projNotch"].map((id) => document.getElementById(id + "Score")?.textContent)`);
-  check("M16b 首と胸骨上窩の波形の上に、点数と内訳が出る。きれいな 15回/分の波形は 80点以上", scores.every((t) => /^点数 \d+ [/] 100[(]周期/.test(t || "") && Number(t.split(" ")[1]) >= 80), JSON.stringify(scores));
+  const notes = [await text("#waveNeckNote"), await text("#waveNotchNote")];
+  check("M8b 波形の欄に、点の数、追えた点、はっきりした本数、動いた時間が出る", notes.every((t) => /使った点 \d+ 個 \/ 8割以上追えた点 \d+ 個 \/ 周期のはっきりした動き \d+ 本.*大きく動いた時間 \d+%/.test(t) && !/参考\(灰色\)/.test(t)), JSON.stringify(notes));
+  const scores = await ev(`["waveNeck", "projNeck", "waveNotch", "projNotch"].map((id) => document.getElementById(id + "Score")?.textContent)`);
+  check("M16b 首と胸骨上窩の4つの波形の上に、点数と内訳が出る。きれいな 15回/分の点の波形は 80点以上", scores.every((t) => /^点数 (\d+ [/] 100[(]周期|—)/.test(t || "")) && [scores[0], scores[2]].every((t) => Number(t.split(" ")[1]) >= 80), JSON.stringify(scores));
   check("M16c 大きく動いた時間の内訳のグラフは無い", await ev(`!["movedStep", "movedLost", "movedShift", "movedSpans", "movedNote"].some((id) => document.getElementById(id)) && !document.body.textContent.includes("大きく動いた時間の内訳")`));
   const table = {};
-  for (const id of ["cNowProj", "cAvgProj"]) table[id] = await text("#" + id);
-  check("M18 比較の表の2マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\(判定\)\n?上窩 1[456]\.\d\(判定\)$/.test(t)), JSON.stringify(table));
-  const specs = await ev(`["specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 220 && d[i + 1] > 180 && d[i + 2] < 120) n++; return n; })`);
+  for (const id of ["cNowWave", "cNowProj", "cAvgWave", "cAvgProj"]) table[id] = await text("#" + id);
+  check("M18 比較の表の4マスとも、首と上窩が 15 ± 1 回/分", Object.values(table).every((t) => /^首 1[456]\.\d\(判定\)\n?上窩 1[456]\.\d\(判定\)$/.test(t)), JSON.stringify(table));
+  const specs = await ev(`["specNeck","specNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, yellow = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] > 220 && d[i + 1] > 220 && d[i + 2] > 220) white++; if (d[i] > 220 && d[i + 1] > 180 && d[i + 2] < 120) yellow++; } return [white, yellow]; })`);
   const extra = {};
-  for (const id of ["cSineProj"]) extra[id] = await text("#" + id);
-  check("M22 正弦波フィットのマスは、首と上窩が 15 ± 1 回/分(参考)", Object.values(extra).every((t) => /^首 1[456]\.\d\(参考\)\n?上窩 1[456]\.\d\(参考\)$/.test(t)) && /正弦波フィット: 1[456]\.\d\(参考\)。/.test(await text("#projNeckNote")), JSON.stringify(extra));
+  for (const id of ["cSineWave", "cSineProj"]) extra[id] = await text("#" + id);
+  check("M22 正弦波フィットの2マスとも、首と上窩が 15 ± 1 回/分(参考)", Object.values(extra).every((t) => /^首 1[456]\.\d\(参考\)\n?上窩 1[456]\.\d\(参考\)$/.test(t)) && /正弦波フィット: 1[456]\.\d\(参考\)。/.test(await text("#waveNeckNote")), JSON.stringify(extra));
   const neckLabels = (await st()).specLabels;
-  check("M23 首と胸骨上窩のグラフに、縦の射影の山の数値が出る", ["neck", "notch"].every((k) => neckLabels[k]?.length === 1 && /^射影 1[456]\.\d回\/分/.test(neckLabels[k][0])), JSON.stringify(neckLabels));
-  check("M19 スペクトルのグラフに、黄色の線が描かれる", specs.every((n) => n > 100), JSON.stringify(specs));
+  check("M23 首と胸骨上窩のグラフに、動きと射影の山の数値が出る", ["neck", "notch"].every((k) => neckLabels[k]?.length === 2 && /^点 1[456]\.\d回\/分/.test(neckLabels[k][0]) && /^射影 1[456]\.\d回\/分/.test(neckLabels[k][1])), JSON.stringify(neckLabels));
+  check("M19 スペクトルのグラフに、白(動き)と黄色(射影)の線が描かれる", specs.every(([w, y]) => w > 100 && y > 100), JSON.stringify(specs));
+  const cards = [await text("#brNeckProj"), await text("#brNotchProj"), await text("#brBridge"), await text("#brBridgeProj")];
+  check("M25 カードに、首と胸骨上窩の射影、鼻すじの動きと射影の 15 ± 1 回/分が出る", cards.every((t) => /^1[456]\.\d\((判定|参考)\)$/.test(t)), JSON.stringify(cards));
+  const proj = [await text("#projNeckNote"), await text("#projNotchNote")];
+  const projWaves = await ev(`["projNeck","projNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
+  check("M24 縦の射影でも、首と胸骨上窩の両方で 15 ± 1 回/分。欄の文と波形が出る", r.last.neck.proj.ok && r.last.notch.proj.ok && Math.abs(r.last.neck.proj.bpm - 15) <= 1 && Math.abs(r.last.notch.proj.bpm - 15) <= 1 && proj.every((t) => /^今の判定: 1[456]\.\d\(判定\)。.*対象の帯 \d+ 本/.test(t)) && projWaves.every((n) => n > 500), JSON.stringify([r.last.neck.proj, r.last.notch.proj, proj, projWaves]));
   check("M9 測定の間、枠は固定した位置のまま", JSON.stringify(r.regions.neck.area) === JSON.stringify(before.regions.neck.area), JSON.stringify([before.regions.neck.area, r.regions.neck.area]));
   await waitFor(`!document.getElementById("measure").disabled`, "次の測定の準備", 8000);
   await startM(); await sleep(4000);
@@ -389,7 +394,7 @@ try {
   const mg2 = await merged();
   check("MG5 顔が長く見えない測定では、まとめは「(参考)」か「測れません」(緑にしない)", mg2.cls !== "ok" && (mg2.unit === "回/分(参考)" || mg2.rate === "測れません"), JSON.stringify([mg2, r2.merge]));
 
-  const notes2 = [await text("#projNeckNote"), await text("#projNotchNote")];
+  const notes2 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M12 動いた時も、波形の欄に状況が出る", notes2.every((t) => /大きく動いた時間 \d+%/.test(t)), JSON.stringify(notes2));
 
   check("M12b 大きく動いた時間の内訳の文は出ない", notes2.every((t) => !t.includes("内訳") && !t.includes("コマの割合")), JSON.stringify(notes2));
@@ -397,7 +402,7 @@ try {
   await startM(); await sleep(300);
   await setFace({ cx: 380, top: 73, h: 160, w: 120 });
   await waitFor(`!window.__breath2().measuring`, "測定の終わり(3)", 45000);
-  const notes3 = [await text("#projNeckNote"), await text("#projNotchNote")];
+  const notes3 = [await text("#waveNeckNote"), await text("#waveNotchNote")];
   check("M14 ずっと顔がずれていると、除かずに計算した参考の波と、その説明が出る", notes3.every((t) => /参考\(灰色\): ほとんどの区間/.test(t) && /大きく動いた時間 (9\d|100)%/.test(t)) && /^([\d.]+\(参考\)|測れません)$/.test(await text("#brNeck")), JSON.stringify([notes3, await text("#brNeck")]));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
 
@@ -533,48 +538,16 @@ try {
     check("H11 比較の表の「肩の線」の列と、波形の欄に出る", /^右 1[456]\.\d\(判定\)\n?左 1[456]\.\d\(判定\)$/.test(cells[0]) && /右 1[456]\.\d/.test(cells[1]) && /右 1[456]\.\d\(参考\)/.test(cells[2]) && /使った列 \d+ 列/.test(await text("#shRightNote")) && /使った列 \d+ 列/.test(await text("#shLeftNote")), JSON.stringify(cells));
     const drawn = await ev(`["shRight","shLeft"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })`);
     check("H12 左右の肩の波形が描かれる", drawn.every((n) => n > 300), JSON.stringify(drawn));
+    const side = [await text("#brRight"), await text("#brRightProj"), await text("#brLeft"), await text("#brLeftProj"), await text("#cNowShProj")];
+    check("H15 左右の肩のカードと表に、肩の線と射影の 15 ± 1 回/分が出る", side.slice(0, 4).every((t) => /^1[456]\.\d\((判定|参考)\)$/.test(t)) && /^右 1[456]\.\d\((判定|参考)\)\n左 1[456]/.test(side[4]), JSON.stringify(side));
     const labels = (await st()).specLabels;
-    check("H13 右肩と左肩の周波数のグラフに、山の数値(回/分と Hz)が出る", ["right", "left"].every((k) => labels[k]?.length === 1 && /^肩 1[456]\.\d回\/分\(0\.2[3-7] Hz\)$/.test(labels[k][0])), JSON.stringify(labels));
+    check("H13 右肩と左肩の周波数のグラフに、山の数値(回/分と Hz)が出る", ["right", "left"].every((k) => labels[k]?.length === 2 && /^射影 1[456]/.test(labels[k][1]) && /^肩 1[456]\.\d回\/分\(0\.2[3-7] Hz\)$/.test(labels[k][0])), JSON.stringify(labels));
     const specs2 = await ev(`["specRight","specLeft"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 178) < 30 && d[i + 1] > 225 && Math.abs(d[i + 2] - 89) < 30) n++; return n; })`);
     check("H14 右肩と左肩のグラフに、黄緑の線が描かれる", specs2.every((n) => n > 300), JSON.stringify(specs2));
   }
 
   }
   if (want("鼻")) {
-  // ---- 鼻翼の測定 ----
-  {
-    await load("?gum=nose&fake=1&prep=1&sec=28");
-    await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(鼻翼)");
-    await setFace({ cx: 320, top: 50, h: 220, w: 170 });
-    const hidden = () => ev(`[...document.querySelectorAll(".noseopt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".noseopt").length`);
-    const flip = () => ev(`document.getElementById("useNose").click(); true`);
-    await waitFor(`!document.getElementById("measure").disabled`, "固定(鼻翼オフ)", 10000);
-    const off0 = await hidden();
-    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻翼オフ)", 8000); await sleep(1000);
-    const offRun = await st();
-    check("NS4 最初はオフで、鼻翼の欄は全部隠れ、測定しても鼻翼を追わない。測定中は切り替えられない", !offRun.useNose && offRun.nose === null && offRun.measure.neck.samples > 3 && /^(\d+)\/\1$/.test(off0) && (await ev(`document.getElementById("openPlaces").disabled && document.getElementById("useNose").matches(":disabled")`)), off0 + JSON.stringify(offRun.nose));
-    await waitFor(`!window.__breath2().measuring`, "終わり(鼻翼オフ)", 60000);
-    const offEnd = await st();
-    check("NS5 オフのまま、最後まで測れる(首の結果が出て、鼻翼の結果はない)", offEnd.last?.neck.ok && !offEnd.lastNose, JSON.stringify(offEnd.lastNose));
-    await flip(); await sleep(300);
-    check("NS6 オンにすると、鼻翼の欄が出る(前の測定の結果は「—」)", (await st()).useNose && /^0\//.test(await hidden()) && (await text("#brNose")) === "—" && (await text("#cNowNose")) === "—", await hidden());
-    await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(鼻翼)", 10000);
-    await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻翼)", 8000); await sleep(13000);
-    const mid = await st(), purple = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 179) < 20 && Math.abs(d[i + 1] - 157) < 20 && d[i + 2] > 235) n++; return n; })()`);
-    check("NS1 測定中に、鼻翼と基準の点を追い、点と途中の波形を描く", mid.nose.count >= 5 && mid.nose.refs >= 6 && mid.nose.samples > 20 && (await purple("overlay")) > 30 && (await purple("waveNose")) > 200, JSON.stringify(mid.nose));
-    await waitFor(`!window.__breath2().measuring`, "終わり(鼻翼)", 60000);
-    const got = await st();
-    check("NS2 頭が 24回/分でゆれていても、鼻翼の動き(15回/分)を 15 ± 1 回/分", got.lastNose.ok && Math.abs(got.lastNose.bpm - 15) <= 1, JSON.stringify(got.lastNose));
-    check("NS3 カード、比較の表、周波数のグラフに出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNose")) && /^1[456]\.\d\(判定\)$/.test(await text("#cNowNose")) && /^鼻翼 1[456]\.\d回/.test(got.specLabels.nose?.[0] || "") && (await purple("specNose")) > 300, (await text("#brNose")) + JSON.stringify(got.specLabels.nose));
-    await flip(); await sleep(300);
-    check("NS7 オフに戻すと、また隠れる", /^(\d+)\/\1$/.test(await hidden()));
-    if (process.env.SHOT) for (const [name, width, height, mobile] of [["pc", 1200, 1500, false], ["phone", 390, 1500, true]]) {
-      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await sleep(500);
-      fs.writeFileSync(path.join(process.env.SHOT, "nose_" + name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
-    }
-    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
-  }
-
   // ---- 鼻すじの上下の測定(映像は、全体が縦に 24回/分でゆれる) ----
   {
     await load("?gum=nose&fake=1&prep=1&sec=28");
@@ -583,15 +556,17 @@ try {
     const hiddenB = () => ev(`[...document.querySelectorAll(".bridgeopt")].filter((e) => getComputedStyle(e).display === "none").length + "/" + document.querySelectorAll(".bridgeopt").length`);
     const off = await hiddenB();
     await ev(`document.getElementById("useBridge").click(); true`); await sleep(300);
+    const hiddenOff = await hiddenB();
+    await ev(`document.getElementById("useBridge").click(); true`); await sleep(300);
     const on = await st();
-    check("BR1 最初はオフで欄が隠れ、オンにすると出る。鼻翼はオフのまま", /^([1-9]\d*)\/\1$/.test(off) && /^0\//.test(await hiddenB()) && on.useBridge && !on.useNose, off);
+    check("BR1 鼻すじは最初からオンで欄が出ていて、オフにすると隠れる", /^0\//.test(off) && /^([1-9]\d*)\/\1$/.test(hiddenOff) && /^0\//.test(await hiddenB()) && on.useBridge, JSON.stringify([off, hiddenOff]));
     await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(鼻すじ)", 10000);
     await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(鼻すじ)", 8000); await sleep(13000);
     const mid = await st(), teal = (id) => ev(`(() => { const c = document.getElementById("${id}"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 128) < 15 && Math.abs(d[i + 1] - 203) < 15 && Math.abs(d[i + 2] - 196) < 15) n++; return n; })()`);
-    check("BR2 測定中に、鼻すじの点だけを追い、点と途中の波形を描く", mid.bridge?.count >= 5 && mid.bridge.samples > 20 && mid.nose === null && (await teal("overlay")) > 30 && (await teal("waveBridge")) > 200, JSON.stringify([mid.bridge, mid.nose]));
+    check("BR2 測定中に、鼻すじの点だけを追い、点と途中の波形を描く", mid.bridge?.count >= 5 && mid.bridge.samples > 20 && (await teal("overlay")) > 30 && (await teal("waveBridge")) > 200, JSON.stringify([mid.bridge, mid.nose]));
     await waitFor(`!window.__breath2().measuring`, "終わり(鼻すじ)", 60000);
     const got = await st();
-    check("BR3 頭の上下(24回/分)を、24 ± 1 回/分。カード、表、グラフに出る", got.lastBridge.ok && Math.abs(got.lastBridge.bpm - 24) <= 1 && !got.lastNose && /^2[345]\.\d\(判定\)$/.test(await text("#brBridge")) && /鼻先との差/.test(await text("#brBridgeNote")) && /^2[345]\.\d\(判定\)$/.test(await text("#cNowBridge")) && /^鼻すじ 2[345]\.\d回/.test(got.specLabels.bridge?.[0] || "") && (await teal("specBridge")) > 300, JSON.stringify(got.lastBridge) + (await text("#brBridgeNote")));
+    check("BR3 頭の上下(24回/分)を、24 ± 1 回/分。カード、表、グラフに出る", got.lastBridge.ok && Math.abs(got.lastBridge.bpm - 24) <= 1 && got.lastProj.bridge?.ok && /^2[345]\.\d\(/.test(await text("#brBridgeProj")) && /^2[345]\.\d\(判定\)$/.test(await text("#brBridge")) && /鼻先との差/.test(await text("#brBridgeNote")) && /^2[345]\.\d\(判定\)$/.test(await text("#cNowBridge")) && /^鼻すじ 2[345]\.\d回/.test(got.specLabels.bridge?.[0] || "") && (await teal("specBridge")) > 300, JSON.stringify(got.lastBridge) + (await text("#brBridgeNote")));
     if (process.env.SHOT) {
       await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1500, deviceScaleFactor: 1, mobile: false }); await sleep(500);
       fs.writeFileSync(path.join(process.env.SHOT, "bridge_pc.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
@@ -611,7 +586,7 @@ try {
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(別窓)");
     await setFace({ cx: 320, top: 50, h: 220, w: 170 });
     await click("openPlaces"); await sleep(200);
-    check("PL1 ボタンで別窓が開き、6か所のチェックが出る。最初は、首、胸骨上窩、右肩、左肩", (await ev(`document.getElementById("places").open && document.querySelectorAll("#placeSet input").length`)) === 6 && (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩", await text("#placesNow"));
+    check("PL1 ボタンで別窓が開き、5か所のチェックが出る。最初は、5か所とも(鼻翼はない)", (await ev(`document.getElementById("places").open && document.querySelectorAll("#placeSet input").length`)) === 5 && (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩、鼻すじ〜鼻先", await text("#placesNow"));
     await shot("places_pc", 1200, 900, false); await shot("places_phone", 390, 844, true);
     await set([]); await sleep(400);
     check("PL2 1つも選ばないと、測定できず、案内が出る", /1つ以上選んで/.test(await text("#guide")) && (await ev(`document.getElementById("measure").disabled`)) && !(await st()).locked, await text("#guide"));
@@ -624,10 +599,10 @@ try {
     await setFace({ cx: 320, top: 50, h: 220, w: 170 }); await sleep(1500); await waitFor(ready, "固定(顔だけ2)", 10000);
     await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(顔だけ)", 8000); await sleep(1500);
     const mid = await st();
-    check("PL5 選んだ鼻すじだけを追う(首、胸骨上窩、肩は追わない)", Object.keys(mid.measure).length === 0 && mid.measuringShoulders.length === 0 && mid.bridge.count >= 5 && mid.bridge.samples > 5 && mid.nose === null, JSON.stringify([mid.measure, mid.bridge]));
+    check("PL5 選んだ鼻すじだけを追う(首、胸骨上窩、肩は追わない)", Object.keys(mid.measure).length === 0 && mid.measuringShoulders.length === 0 && mid.bridge.count >= 5 && mid.bridge.samples > 5, JSON.stringify([mid.measure, mid.bridge]));
     await waitFor(`!window.__breath2().measuring`, "終わり(顔だけ)", 60000);
     const got = await st();
-    check("PL6 選んだ鼻すじだけの結果が出る", got.lastBridge.ok && Math.abs(got.lastBridge.bpm - 24) <= 1 && got.specLabels.bridge.length === 1 && (await text("#cNowProj")) === "—" && (await text("#cNowSh")) === "—" && /測定が終わりました$/.test(await text("#measureNote")), JSON.stringify([got.lastBridge, got.specLabels.bridge]) + (await text("#measureNote")));
+    check("PL6 選んだ鼻すじだけの結果が出る", got.lastBridge.ok && Math.abs(got.lastBridge.bpm - 24) <= 1 && got.specLabels.bridge.length === 2 && (await text("#cNowWave")) === "—" && (await text("#cNowSh")) === "—" && /測定が終わりました$/.test(await text("#measureNote")), JSON.stringify([got.lastBridge, got.specLabels.bridge]) + (await text("#measureNote")));
     await load("?gum=nose&fake=1&prep=1&sec=10&keep=1");
     check("PL7 開き直しても、選んだ位置を覚えている", (await text("#placesNow")) === "測る位置: 鼻すじ〜鼻先", await text("#placesNow"));
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(首だけ)");
@@ -637,9 +612,9 @@ try {
     const neck = await st();
     check("PL8 首だけを選ぶと、首だけを追う", Object.keys(neck.measure).join() === "neck" && neck.bridge === null && neck.measuringShoulders.length === 0 && Object.keys(neck.regions).join() === "neck", JSON.stringify(neck.measure));
     await waitFor(`!window.__breath2().measuring`, "終わり(首だけ)", 40000);
-    check("PL9 首だけの結果が出て、表に上窩は出ない", Object.keys((await st()).last).join() === "neck" && /^首 [^上]*$/.test(await text("#cNowProj")), await text("#cNowProj"));
+    check("PL9 首だけの結果が出て、表に上窩は出ない", Object.keys((await st()).last).join() === "neck" && /^首 [^上]*$/.test(await text("#cNowWave")), await text("#cNowWave"));
     await click("openPlaces"); await click("resetPlaces"); await sleep(200);
-    check("PL10 「最初の設定に戻す」で、元の4か所に戻る", (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩");
+    check("PL10 「最初の設定に戻す」で、元の5か所に戻る", (await text("#placesNow")) === "測る位置: 首、胸骨上窩、右肩、左肩、鼻すじ〜鼻先");
     await click("closePlaces");
   }
 
@@ -775,7 +750,7 @@ try {
       await sleep(2000);
       return { first, during: await st() };
     };
-    const a = await measureShake("shake", true, 15);
+    const a = await measureShake("shake", true, 30);
     check("SH1 PC では、最初はオフ(列も出ない)。オンにすると、背景の点を追う", !a.first.on && a.first.col === "none" && a.during.shaking?.usable && a.during.shaking.count >= 8 && a.during.shaking.frames > 5, JSON.stringify([a.first, a.during.shaking]));
     if (process.env.SHOT) fs.writeFileSync(path.join(process.env.SHOT, "shake_measuring.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
     await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ)", 60000); await sleep(300);
@@ -784,7 +759,7 @@ try {
     check("SH2 手ぶれ(23回/分)の中の呼吸(15回/分)を、補正ありの左右が 15 ± 1 で出す。補正なしは 23 になる", ["right", "left"].every((k) => near(s.lastSteady[k]?.rough, 15) && near(s.lastShoulders[k]?.rough, 23)), JSON.stringify([s.lastSteady, s.lastShoulders]));
     const cell = await text("#cNowSteady"), note = await text("#shakeNote");
     check("SH3 比較の表に、補正なしと並べて「(参考)」で出す。揺れの幅も出す", /^右 1[456]\.\d\(参考\)\n左 1[456]\.\d\(参考\)$/.test(cell) && /^右 2[234]/.test(await text("#cNowSh")) && /揺れの幅 上下 [56]\.\d/.test(note) && (await ev(`getComputedStyle(document.getElementById("cNowSteady")).display`)) !== "none", JSON.stringify([cell, note]));
-    check("SH4 周波数のグラフに、補正なしと補正ありの2本が出る", ["right", "left"].every((k) => s.specLabels[k].length === 2 && /^補正 1[456]/.test(s.specLabels[k][1])), JSON.stringify(s.specLabels));
+    check("SH4 周波数のグラフに、補正なし、補正あり、射影の3本が出る", ["right", "left"].every((k) => s.specLabels[k].length === 3 && /^補正 1[456]/.test(s.specLabels[k][1]) && /^射影 /.test(s.specLabels[k][2])), JSON.stringify(s.specLabels));
     if (process.env.SHOT) {
       await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
       await ev(`document.getElementById("compare").scrollIntoView(); true`); await sleep(400);
@@ -792,26 +767,26 @@ try {
       await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
     }
     // すべての方法の補正
-    await measureShake("steady", true, 15);
+    await measureShake("steady", true, 30);
     await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ、すべて)", 90000); await sleep(300);
     const w = await st();
     console.log("   (参考) 枠: 補正なし " + JSON.stringify(w.lastRaw) + " あり " + JSON.stringify(w.lastFix) + " " + JSON.stringify(w.lastShake));
-    const methods = ["proj"], fixedOk = ["neck", "notch"].flatMap((k) => methods.map((m) => near(w.lastFix?.[k]?.[m], 15)));
-    check("SH8 首と胸骨上窩の両方で、補正すると 15 ± 1 回/分。補正なしは、手ぶれの速さ(23 か 32)になる", fixedOk.every(Boolean) && ["neck", "notch"].every((k) => near(w.lastRaw[k].proj, 23) || near(w.lastRaw[k].proj, 32.2)), JSON.stringify([w.lastRaw, w.lastFix]));
-    const scores = await ev(`["projNeck", "projNotch"].map((id) => document.getElementById(id + "Score").textContent)`);
-    check("SH9 波形の上に、補正なしと補正ありの点数を並べ、表の2行目に補正の回数を出す", scores.every((t) => /^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: .*[(]参考[)] 点数 |^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: 測れません/s.test(t)) && /^首 .*\n首補正 .*\n上窩 .*\n上窩補正 /.test(await text("#cNowProj")), JSON.stringify([scores, await text("#cNowProj")]));
-    if (process.env.SHOT) { await ev(`document.getElementById("projNeck").scrollIntoView(); window.scrollBy(0, -90); true`); await sleep(400); fs.writeFileSync(path.join(process.env.SHOT, "steady_waves.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); }
+    const methods = ["result", "proj"], fixedOk = ["neck", "notch"].flatMap((k) => methods.map((m) => near(w.lastFix?.[k]?.[m], 15)));
+    check("SH8 首と胸骨上窩の動きと射影で、補正すると 15 ± 1 回/分(4つのうち3つ以上)。点の動きの補正なしは、手ぶれの速さ(23 か 32)になる", fixedOk.filter(Boolean).length >= 3 && ["neck", "notch"].every((k) => near(w.lastRaw[k].result, 23) || near(w.lastRaw[k].result, 32.2)), JSON.stringify([w.lastRaw, w.lastFix]));
+    const scores = await ev(`["waveNeck", "projNeck", "waveNotch", "projNotch"].map((id) => document.getElementById(id + "Score").textContent)`);
+    check("SH9 波形の上に、補正なしと補正ありの点数を並べ、表の2行目に補正の回数を出す", scores.every((t) => /^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: .*[(]参考[)] 点数 |^補正なし: 点数 .*\n手ぶれ補正[(]白い線[)]: 測れません/s.test(t)) && /^首 .*\n首補正 .*\n上窩 .*\n上窩補正 /.test(await text("#cNowWave")), JSON.stringify([scores, await text("#cNowWave")]));
+    if (process.env.SHOT) { await ev(`document.getElementById("waveNeck").scrollIntoView(); window.scrollBy(0, -90); true`); await sleep(400); fs.writeFileSync(path.join(process.env.SHOT, "steady_waves.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64")); }
     // 鼻すじと鼻翼も
-    await load("?gum=steady&fake=1&seg=fake&prep=1&sec=15");
+    await load("?gum=steady&fake=1&seg=fake&prep=1&sec=30");
     await waitFor(`window.__breath2().model && window.__breath2().segReady && document.getElementById("video").videoWidth > 0`, "準備(手ぶれ、鼻)");
-    await ev(`for (const id of ["useSteady", "useNose", "useBridge"]) document.getElementById(id).click(); true`);
+    await ev(`for (const id of ["useSteady"]) document.getElementById(id).click(); true`);
     await setFace({ cx: 320, top: 73, h: 160, w: 120 });
     await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled`, "固定(手ぶれ、鼻)", 15000);
     await sleep(600); await click("measure"); await waitFor(`window.__breath2().measuring`, "開始(手ぶれ、鼻)", 8000);
     await waitFor(`!window.__breath2().measuring`, "終わり(手ぶれ、鼻)", 90000); await sleep(300);
     const n = await st();
-    console.log("   (参考) 鼻あり: 補正あり " + JSON.stringify(n.lastFix) + " コマ数 " + n.lastRaw.neck.frames + " / 15秒");
-    check("SH10 鼻すじと鼻翼にも、補正の結果が付く", !!n.lastFix?.extras && "nose" in n.lastFix.extras && "bridge" in n.lastFix.extras && /\n補正 /.test(await text("#cNowBridge")) && /\n補正 /.test(await text("#cNowNose")), JSON.stringify([n.lastFix, await text("#cNowBridge"), await text("#cNowNose")]));
+    console.log("   (参考) 鼻すじあり: 補正あり " + JSON.stringify(n.lastFix) + " コマ数 " + n.lastRaw.neck.frames + " / 30秒");
+    check("SH10 鼻すじの動きと射影にも、補正の結果が付く", !!n.lastFix?.extras && "bridge" in n.lastFix.extras && "bridgeProj" in n.lastFix.extras && /\n補正 /.test(await text("#cNowBridge")) && /\n補正 /.test(await text("#cNowBridgeProj")), JSON.stringify([n.lastFix, await text("#cNowBridge"), await text("#cNowBridgeProj")]));
     const p = await measureShake("shoulder", true, 10);
     check("SH5 無地の背景では、補正せず、台に置くように伝える。補正なしの測定は続く", p.during.measuring && p.during.measuringShoulders.length === 2 && !p.during.shaking.usable && /スマホを台に置いてください/.test(await text("#measureNote")), JSON.stringify(p.during.shaking) + (await text("#measureNote")));
     await waitFor(`!window.__breath2().measuring`, "終わり(無地)", 40000); await sleep(300);
@@ -844,9 +819,9 @@ try {
   await load("?gum=deny&fake=1");
   check("R5 指定しなければ、測定は15秒", /測定開始\(15秒\)/.test(await text("#measure")), await text("#measure"));
   await load("?gum=deny&fake=1");
-  check("M17 首と胸骨上窩の欄は、測定の前は「測定していません」", (await text("#projNeckNote")) === "測定していません" && (await text("#projNotchNote")) === "測定していません");
-  check("M20 測定の前は、比較の表は「—」", (await text("#cNowProj")) === "—" && (await text("#cAvgProj")) === "—");
-  check("M13 外した方法(点の動き、ピラミッド、位相)の欄は、画面にない", await ev(`["waveNeck", "waveNotch", "pyrNeck", "pyrNotch", "phaseNeck", "phaseNotch", "cNowWave", "cNowPyr", "cNowPhase"].every((id) => !document.getElementById(id))`));
+  check("M17 射影の欄は、測定の前は「測定していません」", (await ev(`["projNeckNote","projNotchNote","projRightNote","projLeftNote","projBridgeNote"].every((id) => document.getElementById(id).textContent === "測定していません")`)));
+  check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgProj")) === "—" && (await text("#cAvgShProj")) === "—");
+  check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
   check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));
   }

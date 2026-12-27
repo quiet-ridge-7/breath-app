@@ -95,9 +95,9 @@ for (const near of [1.1, 1.5, 3]) {
   check("B12 打ち消しの変換は、ずれと回転を、元の位置に戻す", Math.max(...errs) < 1e-9, JSON.stringify(errs));
   const zero = steadyTransform({ a: 0, tx: 0, ty: 0, cx: 320, cy: 240 }, box);
   check("B13 動きがない時は、ただの切り出し", zero.every((v, i) => Math.abs(v - [1, 0, 0, 1, -200, -150][i]) < 1e-9), JSON.stringify(zero));
-  const last = { fix: { extras: { nose: { rough: 23.2 } }, neck: { result: { rough: 15 }, pyr: { rough: 22 } } }, shake: { rates: [23] } };
+  const last = { fix: { extras: { rightProj: { rough: 23.2 } }, neck: { result: { rough: 15 }, proj: { rough: 22 } } }, shake: { rates: [23] } };
   const names = fixedSameAsShake(last);
-  check("B14 補正した回数が手ぶれに近い方法を、名前で挙げて、注意に出す", names.join() === "鼻翼,首のピラミッド" && /注意: 鼻翼と首のピラミッドの補正した回数/.test(shakeText({ usable: true, count: 20, frames: 9, known: 9, range: { x: 1, y: 1 } }, names)) && fixedSameAsShake({ fix: null }).length === 0, names.join());
+  check("B14 補正した回数が手ぶれに近い方法を、名前で挙げて、注意に出す", names.join() === "右肩の射影,首の縦の射影" && /注意: 右肩の射影と首の縦の射影の補正した回数/.test(shakeText({ usable: true, count: 20, frames: 9, known: 9, range: { x: 1, y: 1 } }, names)) && fixedSameAsShake({ fix: null }).length === 0, names.join());
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

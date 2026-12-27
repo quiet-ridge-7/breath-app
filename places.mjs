@@ -4,8 +4,7 @@ export const PLACES = [      // on: 最初の設定。group: 別窓の中の見�
   { key: "notch", name: "胸骨上窩", group: "首と胸", on: true },
   { key: "shRight", name: "右肩", group: "肩", on: true },
   { key: "shLeft", name: "左肩", group: "肩", on: true },
-  { key: "bridge", name: "鼻すじ〜鼻先", group: "鼻", on: false },
-  { key: "nose", name: "鼻翼(小鼻)", group: "鼻", on: false },
+  { key: "bridge", name: "鼻すじ〜鼻先", group: "鼻", on: true },
 ];
 export const SHOULDER_PLACE = { right: "shRight", left: "shLeft" };
 export const defaultPlaces = () => Object.fromEntries(PLACES.map((p) => [p.key, p.on]));
@@ -26,5 +25,5 @@ export const placesText = (use) => "測る位置: " + (PLACES.filter((p) => use[
 export const hiddenParts = (use) => ({
   "neck-off": !use.neck, "notch-off": !use.notch, "box-off": !use.neck && !use.notch,
   "shright-off": !use.shRight, "shleft-off": !use.shLeft, "shoulder-off": !use.shRight && !use.shLeft,
-  "bridge-off": !use.bridge, "nose-off": !use.nose,
+  "bridge-off": !use.bridge,
 });

@@ -11,7 +11,7 @@ export const MERGE = {
   minAgree: 2,        // 「同じ」が、これ未満なら「参考」
 };
 
-export const METHOD_LABEL = { proj: "縦の射影" };
+export const METHOD_LABEL = { result: "点の動き", proj: "縦の射影" };
 
 // last: state.last(測定の結果)。位置・方法ごとに、{ name, avg } の一覧を返す。
 // 補正(手ぶれ)の結果が出ている所は、補正ありだけを使う(同じ位置を二重に数えない)
@@ -24,9 +24,13 @@ export function collectItems(last) {
     for (const kind of Object.keys(METHOD_LABEL)) add(place[key] + "(" + METHOD_LABEL[kind] + ")", last.fix?.[key]?.[kind] || last[key][kind]);
   }
   const side = { right: "右肩", left: "左肩" };
-  for (const s of Object.keys(side)) add(side[s], last.steady?.[s] || last.shoulders?.[s]);
-  const extra = { bridge: "鼻すじ", nose: "鼻翼" };
+  for (const s of Object.keys(side)) {
+    add(side[s], last.steady?.[s] || last.shoulders?.[s]);
+    add(side[s] + "(縦の射影)", last.fix?.extras?.[s + "Proj"] || last.sideProj?.[s]);
+  }
+  const extra = { bridge: "鼻すじ" };
   for (const k of Object.keys(last.extras || {})) add(extra[k] || k, last.fix?.extras?.[k] || last.extras[k]?.result);
+  add("鼻すじ(縦の射影)", last.fix?.extras?.bridgeProj || last.bridgeProj);
   return items;
 }
 
