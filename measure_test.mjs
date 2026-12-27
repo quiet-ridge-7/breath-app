@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, pyramidText, compareText, summaryText, shoulderWaveText, compareShoulder, peakLabel, compareExtra, fixedLabel } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, projectionText, compareText, summaryText, shoulderWaveText, compareShoulder, peakLabel, compareExtra, fixedLabel } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -20,38 +20,20 @@ check("M3 線がない時は、枠の中なら使う", pointFilter(box, cut, nul
 }
 check("M5 注意の文: 線がない、点線、実線", /線がない/.test(lineWarning(null, false)) && /点線/.test(lineWarning(line, false)) && lineWarning(line, true) === "");
 {
-  const a = resultText({ count: 12, result: { ok: true, bpm: 15.04 } }), b = resultText({ count: 8, result: { ok: false, rough: 11.4, wave: [1], message: "波の周期が、はっきりしません" } }), c = resultText({ count: 2, result: null });
-  check("M6 結果の文: 判定、参考(理由)、点が少ない", a.main === "15.0(判定)" && /12 個/.test(a.note) && b.main === "11.4(参考)" && /理由: 波の周期が、はっきりしません/.test(b.note) && c.main === "測れません" && /2 個/.test(c.note) && resultText(null).main === "—", JSON.stringify([a, b, c]));
+  const a = resultText({ count: 10, proj: { ok: true, bpm: 15.04 } }), b = resultText({ count: 6, proj: { ok: false, rough: 11.4, wave: [1], message: "波の周期が、はっきりしません" } }), c = resultText({ count: 2, proj: null });
+  check("M6 結果の文: 判定、参考(理由)、帯が少ない", a.main === "15.0(判定)" && /使った帯 10 本/.test(a.note) && b.main === "11.4(参考)" && /理由: 波の周期が、はっきりしません/.test(b.note) && c.main === "測れません" && /帯が少なすぎます/.test(c.note) && resultText(null).main === "—", JSON.stringify([a, b, c]));
 }
 {
-  const res = (o = {}) => ({ wave: [1, 2], reference: false, duration: 60, quality: { tracked: 20, used: 6, moved: 0.1 }, ...o });
-  const idle = waveText(null), few = waveText(3), wait = waveText(30), good = waveText(30, res());
-  const ref = waveText(30, res({ reference: true, quality: { tracked: 20, used: 1, moved: 0 } }));
-  const lost = waveText(30, res({ wave: [], quality: { tracked: 0, used: 0, moved: 1 } }));
-  const moved = waveText(30, res({ wave: [], quality: { tracked: 20, used: 0, moved: 0.9 } }));
-  const flat = waveText(30, res({ wave: [], quality: { tracked: 20, used: 0, moved: 0 } }));
-  check("M7 波形の欄の文: 測定前、点が少ない、待ち、状況の数、参考、作れない理由", idle === "測定していません" && /点が少なすぎます/.test(few) && /6 秒後/.test(wait) && /使った点 30 個 \/ 8割以上追えた点 20 個 \/ 周期のはっきりした動き 6 本\(4 本以上が必要\)\/ 大きく動いた時間 10%/.test(good) && /^参考\(灰色\)/.test(ref) && /追えた点がありません/.test(lost) && /大きく動いた時間が多すぎます/.test(moved) && /動きが見つかりません/.test(flat), JSON.stringify([good, ref, lost, moved, flat]));
-}
-{
-  const base = { wave: [1], reference: true, duration: 60, quality: { tracked: 5, used: 0, moved: 1, unfiltered: true, causes: { away: 0.97, jumped: 0.12, lost: 0 } } };
-  const t = waveText(30, base);
-  check("M8 除かずに計算した参考の波の文。大きく動いた時間の内訳は出さない", /^参考\(灰色\): ほとんどの区間/.test(t) && /大きく動いた時間 100%/.test(t) && !t.includes("内訳") && !t.includes("コマの割合"), t);
-}
-{
-  const res = (o = {}) => ({ ok: true, bpm: 15.04, message: "", wave: [1], reference: false, pixels: { used: 150 }, quality: { used: 9, halfA: 12, halfB: null, moved: 0.1, unfiltered: false, causes: { away: 0.05 } }, ...o });
-  const idle = pyramidText(null), few = pyramidText(3), wait = pyramidText(900), good = pyramidText(900, res());
-  const ref = pyramidText(900, res({ ok: false, rough: 8.25, message: "大きく動いた時間が多すぎます", reference: true, quality: { used: 0, moved: 1, unfiltered: true, causes: { away: 1 } } }));
-  check("M9 ピラミッドの欄の文: 測定前、画素が少ない、待ち、回数と状況、参考", idle === "測定していません" && /少なすぎます\(3 個\)/.test(few) && /対象の画素 900 個。/.test(wait) && /^今の判定: 15\.0\(判定\)。前半 12\.0 \/ 後半 — 回\(参考\)。対象の画素 900 個から、変化の大きい 150 個を使用 .*大きく動いた時間 10%$/.test(good) && /^今の判定: 8\.3\(参考\) 理由: 大きく動いた時間が多すぎます。参考\(灰色\): ほとんどの区間で顔がずれていた/.test(ref), JSON.stringify([good, ref]));
+  const res = (o = {}) => ({ ok: true, bpm: 15.04, message: "", wave: [1], reference: false, quality: { used: 8, halfA: 15, halfB: 15, moved: 0.1, unfiltered: false }, ...o });
+  const idle = projectionText(null), few = projectionText(2), wait = projectionText(10), good = projectionText(10, res({ avg: { ok: true, bpm: 15 } }));
+  const live = projectionText(10, res()), ref = projectionText(10, res({ ok: false, rough: 8.25, reference: true, quality: { used: 0, moved: 1, unfiltered: true } }));
+  const none = projectionText(10, res({ ok: false, wave: [] }));
+  check("M7 縦の射影の欄の文: 測定前、帯が少ない、待ち、回数と状況、途中、参考、作れない", idle === "測定していません" && /少なすぎます\(2 本/.test(few) && /対象の帯 10 本。/.test(wait) && /^今の判定: 15\.0\(判定\)。スペクトル平均/.test(good) && /周期のはっきりした動き 8 本/.test(good) && /^対象の帯 10 本 \//.test(live) && /^参考\(灰色\): ほとんどの区間/.test(ref) && /^波を作れません/.test(none), JSON.stringify([idle, few, wait, good, live, ref, none]));
 }
 {
   const last = { neck: { result: { ok: true, bpm: 15.04, avg: { ok: false, rough: 9.96 } }, pyr: null }, notch: { result: { ok: false, rough: null, wave: [], avg: { ok: true, bpm: 12 } }, pyr: { ok: true, bpm: 20, avg: null } } };
   const t = [compareText(null, "result", "now"), compareText(last, "result", "now"), compareText(last, "result", "avg"), compareText(last, "pyr", "now"), compareText(last, "pyr", "avg")];
   check("M10 比較の表のマス: 判定、参考、測れません、未測定", t[0] === "—" && t[1] === "首 15.0(判定)\n上窩 測れません" && t[2] === "首 10.0(参考)\n上窩 12.0(判定)" && t[3] === "首 測れません\n上窩 20.0(判定)" && t[4] === "首 測れません\n上窩 測れません", JSON.stringify(t));
-}
-{
-  const res = { ok: false, message: "波の周期が、はっきりしません", wave: [1], reference: false, pixels: { used: 40 }, quality: { used: 1, moved: 0, causes: { away: 0 } } };
-  const t = [pyramidText(2, null, "区画", 4), pyramidText(60, null, "区画", 4), pyramidText(60, res, "区画", 4)];
-  check("M11 位相の欄の文は、単位が区画", /区画が少なすぎます\(2 個\)/.test(t[0]) && /^対象の区画 60 個。/.test(t[1]) && /対象の区画 60 個から、模様の強い 40 個を使用/.test(t[2]), JSON.stringify(t));
 }
 {
   const result = { ok: true, bpm: 12, wave: [1], quality: {}, sine: { ok: false, rough: 11.4 } };

@@ -72,7 +72,7 @@ h2.wave.notch { color: #ffab40; }
 h2.wave.shoulder { color: #b2ff59; }
 h2.wave.bridge { color: #80cbc4; }
 h2.wave.nose { color: #b39dff; }
-#waveBridge, #waveNose, #waveNeck, #waveNotch, #pyrNeck, #pyrNotch, #phaseNeck, #phaseNotch, #projNeck, #projNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+#waveBridge, #waveNose, #projNeck, #projNotch, #shRight, #shLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .card { padding: 4px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
 .card.notch { border-color: #ffab40; }
 .card.bridge { grid-column: 1 / -1; border-color: #80cbc4; }

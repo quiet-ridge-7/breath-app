@@ -6,12 +6,12 @@ export const MERGE = {
   refWeight: 0.5,     // 「参考」(除かずに計算した波など)の重み。1 = 同じ
   weakWeight: 0.7,    // 判定に合格しなかった(弱い、そろわない)結果の重み
   agreeBand: 2.4,     // まとめた回数と、これ(回/分)以内なら「同じ」とみなす
-  minUsed: 2,         // 使った結果が、これ未満なら、まとめない
+  minUsed: 1,         // 使った結果が、これ未満なら、まとめない(1個だけの時は「参考」)
   minAgreeShare: 0.6, // 「同じ」の割合が、これ以上で、はっきりした数(それ未満は「参考」)
   minAgree: 2,        // 「同じ」が、これ未満なら「参考」
 };
 
-export const METHOD_LABEL = { result: "点の動き", pyr: "ピラミッド", phase: "位相", proj: "縦の射影" };
+export const METHOD_LABEL = { proj: "縦の射影" };
 
 // last: state.last(測定の結果)。位置・方法ごとに、{ name, avg } の一覧を返す。
 // 補正(手ぶれ)の結果が出ている所は、補正ありだけを使う(同じ位置を二重に数えない)
@@ -48,6 +48,8 @@ export function mergeText(m) {
   if (!m || m.rate === null) return { main: "測れません", note: "使える結果が足りません。測り直してください" };
   const main = m.rate.toFixed(1) + (m.level === "ok" ? "" : "(参考)");
   const share = "使った結果 " + m.used + " 個のうち " + m.agree + " 個が同じ回数";
-  const note = m.level === "ok" ? share : share + "。結果がそろいません。測り直してください" + (m.others.length ? "(違う: " + m.others.join("、") + ")" : "");
+  const note = m.level === "ok" ? share
+    : m.used < MERGE.minAgree ? "使った結果は " + m.used + " 個だけです。ほかの位置も選んで測ると、比べられます"
+    : share + "。結果がそろいません。測り直してください" + (m.others.length ? "(違う: " + m.others.join("、") + ")" : "");
   return { main, note };
 }

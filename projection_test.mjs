@@ -17,7 +17,7 @@ const W = 150, H = 70, all = () => true;
   check("J3 探す範囲を超えるずれは、端の印が付く", profileShift(Float64Array.from({ length: 60 }, (_, y) => f(y - 6)), ref, 2).edge === true);
 }
 {
-  const p = createProjection(W, H, all), none = createProjection(W, H, () => false), upper = createProjection(W, H, (x, y) => y < 15);
+  const p = createProjection(W, H, all), none = createProjection(W, H, () => false), upper = createProjection(W, H, (x, y) => y < 10);
   check("J4 使ってよい場所がない、または行が少なすぎる時は、使えない", p.usable && p.total === PROJ.strips && !none.usable && !upper.usable, String(p.total));
 }
 function run({ sec = 15, fps = 12, motion = () => 0, noise = 3, seed = 1, away = () => false, gain = () => 1 } = {}) {
@@ -29,6 +29,14 @@ function run({ sec = 15, fps = 12, motion = () => 0, noise = 3, seed = 1, away =
   return p.result();
 }
 const breathe = (bpm, a) => (t) => a * Math.sin((2 * Math.PI * bpm * t) / 60);
+{
+  // 胸骨上窩のような狭い枠(24×24)が、V字の襟の線で半分ほど欠けた形
+  const w = 52, h = 52, accept = (x, y) => x >= 14 && x < 38 && y >= 14 && y < 14 + 24 * (0.7 - 0.4 * Math.abs((x - 14) / 24 - 0.5) * 2);
+  const tex = makeTexture(8, 6, 60), p = createProjection(w, h, accept);
+  for (let k = 0; k < 180; k++) p.add(k / 12, blur(tex.render(w, h, { dy: breathe(15, 0.3)(k / 12), noise: 3, seed: 100001 + k }), w, h), false);
+  const a = p.result();
+  check("J9 襟の線で欠けた狭い枠でも使えて、15 回/分を当てる", p.usable && a.avg.ok && Math.abs(a.avg.bpm - 15) <= 1, p.total + " 本 " + info(a));
+}
 {
   const a = run({ motion: breathe(15, 0.3) });
   check("J5 画像から通しで: 15 回/分(0.3 画素)を、±1 で当てる", a.avg.ok && Math.abs(a.avg.bpm - 15) <= 1, info(a));

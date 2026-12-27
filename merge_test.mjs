@@ -32,7 +32,8 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
   check("G5 すべて「参考」(動きが多い)なら、回数は出ても「参考」止まり", m.level === "ref" && Math.abs(m.rate - 15) <= 1, JSON.stringify([m.rate, m.level]));
 }
 {
-  check("G6 1か所だけでは、まとめない(測れません)", mergeRates([item("a", 15)]).level === "none" && mergeText(mergeRates([item("a", 15)])).main === "測れません", "");
+  const one = mergeRates([item("a", 15)]), text = mergeText(one);
+  check("G6 1か所だけなら、「参考」で出して、1個だけだと伝える", one.level === "ref" && Math.abs(one.rate - 15) <= 1 && /\(参考\)$/.test(text.main) && /1 個だけ/.test(text.note), JSON.stringify([one.rate, one.level, text]));
   check("G7 何もなければ、測れません", mergeRates([]).rate === null && mergeText(null).main === "測れません", "");
 }
 {
@@ -45,12 +46,12 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
   const a = fake(15), b = fake(15, { seed: 2 }), c = fake(15, { seed: 3 }), d = fake(23, { seed: 4 });
   const last = {
     keys: ["neck", "notch"],
-    neck: { result: r(a), pyr: r(b), phase: null, proj: r(c) }, notch: { result: r(c), pyr: null, phase: null },
+    neck: { proj: r(a) }, notch: { proj: r(c) },
     shoulders: { right: r(a), left: null }, steady: { right: r(d), left: null },
     extras: { bridge: { result: r(b) } }, fix: null,
   };
   const names = collectItems(last).map((it) => it.name);
-  check("G9 集める: 首3・胸骨上窩1・右肩(補正ありだけ)・鼻すじの 6 つ。同じ位置を二重に数えない", names.join() === "首(点の動き),首(ピラミッド),首(縦の射影),胸骨上窩(点の動き),右肩,鼻すじ" && collectItems(last).find((it) => it.name === "右肩").avg === d, names.join());
+  check("G9 集める: 首・胸骨上窩・右肩(補正ありだけ)・鼻すじの 4 つ。同じ位置を二重に数えない", names.join() === "首(縦の射影),胸骨上窩(縦の射影),右肩,鼻すじ" && collectItems(last).find((it) => it.name === "右肩").avg === d, names.join());
   check("G10 結果がなければ、空", collectItems(null).length === 0 && collectItems({ keys: ["neck"], neck: null }).length === 0, "");
 }
 

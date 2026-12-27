@@ -5,10 +5,10 @@
 import { BR, analyze } from "./breath.mjs";
 
 export const PROJ = {       // ★ すべて仮の値
-  strips: 10,               // 帯の数
-  minInRow: 4,              // 帯の1行に、使える画素がこれより少ない行は、使わない
-  maxLag: 4,                // 探す上下のずれ(画素)。これを超えたら、基準を取り直す
-  minRows: 20,              // 帯の行がこれより少ないと、その帯は使わない
+  strips: 10,               // 帯の数(多くても)。使える場所が狭い時は、少なくする
+  minInRow: 3,              // 帯の1行に、使える画素がこれより少ない行は、使わない
+  maxLag: 4,                // 探す上下のずれ(画素。多くても)。半分を超えたら、基準を取り直す。行が少ない帯は、小さくする
+  minRows: 12,              // 帯の行がこれより少ないと、その帯は使わない
   minCorr: 0.5,             // 相関がこれより低いコマは、追えていないとする
 };
 
@@ -38,9 +38,13 @@ const smooth = (v) => Float64Array.from(v, (x, i) => (v[Math.max(0, i - 1)] + 2 
 
 // 1つの枠の、1回の測定。w, h: 切り出した画像の大きさ。accept(x, y): 使ってよい場所。使い方は createPyramid と同じ
 export function createProjection(w, h, accept, opt = PROJ) {
-  const strips = [];        // 帯ごとの、行(行の中の画素の番号)の並び
-  for (let s = 0; s < opt.strips; s++) {
-    const x0 = Math.floor((s * w) / opt.strips), x1 = Math.floor(((s + 1) * w) / opt.strips);
+  // 帯は、使える場所の左右の幅だけを、分ける(狭い枠や、襟の線で欠けた枠でも、帯の数がへらないように)
+  let left = w, right = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (accept(x, y)) { left = Math.min(left, x); right = Math.max(right, x); }
+  const span = right - left + 1, count = span > 0 ? Math.min(opt.strips, Math.floor(span / opt.minInRow)) : 0;
+  const strips = [], lags = [];      // 帯ごとの、行(行の中の画素の番号)の並びと、探すずれの大きさ
+  for (let s = 0; s < count; s++) {
+    const x0 = left + Math.floor((s * span) / count), x1 = left + Math.floor(((s + 1) * span) / count);
     let run = [], longest = [];
     for (let y = 0; y < h; y++) {
       const row = [];
@@ -48,7 +52,7 @@ export function createProjection(w, h, accept, opt = PROJ) {
       if (row.length >= opt.minInRow) run.push(row); else run = [];
       if (run.length > longest.length) longest = run.slice();
     }
-    if (longest.length >= opt.minRows) strips.push(longest);
+    if (longest.length >= opt.minRows) { strips.push(longest); lags.push(Math.min(opt.maxLag, Math.floor((longest.length - 8) / 2))); }
   }
   const total = strips.length, usable = total >= BR.minSel;   // total: 使える帯の数
   const refs = strips.map(() => null), offset = new Float64Array(strips.length), last = new Float64Array(strips.length);
@@ -64,18 +68,18 @@ export function createProjection(w, h, accept, opt = PROJ) {
     strips.forEach((rows, s) => {
       const profile = smooth(Float64Array.from(rows, (row) => { let sum = 0; for (const i of row) sum += gray[i]; return sum / row.length; }));
       if (!refs[s]) refs[s] = profile;
-      const r = profileShift(profile, refs[s], opt.maxLag), good = !r.edge && r.corr >= opt.minCorr;
+      const r = profileShift(profile, refs[s], lags[s]), good = !r.edge && r.corr >= opt.minCorr;
       if (good) { last[s] = offset[s] + r.d; bin.sum[s] += last[s]; bin.n[s]++; }
       // ずれが大きい、または似ていない時は、基準を取り直す(それまでのずれは、引き継ぐ)
-      if (!good || Math.abs(r.d) > opt.maxLag / 2) { refs[s] = profile; offset[s] = last[s]; }
+      if (!good || Math.abs(r.d) > lags[s] / 2) { refs[s] = profile; offset[s] = last[s]; }
     });
   }
 
-  // いままでの分で、波と回数を計算する。返り値: breath.mjs の analyze の結果
-  function result() {
+  // いままでの分で、波と回数を計算する。返り値: breath.mjs の analyze の結果。average = false は、途中の波形用(軽い)
+  function result(average = true) {
     const frames = bin ? [...done, close(bin)] : done;
     const samples = frames.map((f) => ({ t: f.t, v: f.v, ok: f.ok, moved: f.away, away: f.away }));
-    return analyze(samples, { ...BR, keys: ["v"], average: true });
+    return analyze(samples, { ...BR, keys: ["v"], average });
   }
 
   return { total, usable, add, result, get frames() { return done.length + (bin ? 1 : 0); } };
