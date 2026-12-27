@@ -149,7 +149,7 @@ try {
   ` });
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)}).textContent`);
   const st = () => ev("window.__breath2()");
-  const load = async (query = "") => { await send("Page.navigate", { url: BASE + query }); await sleep(200); await waitFor(`document.readyState === "complete" && !!window.__breath2`, "読み込み").catch((e) => { throw new Error(e.message + (pageErrors.length ? " | 画面のエラー: " + pageErrors.join(" | ") : "")); }); };
+  const load = async (query = "", show = true) => { await send("Page.navigate", { url: BASE + query }); await sleep(200); await waitFor(`document.readyState === "complete" && !!window.__breath2`, "読み込み").catch((e) => { throw new Error(e.message + (pageErrors.length ? " | 画面のエラー: " + pageErrors.join(" | ") : "")); }); if (show) await ev(`document.getElementById("details").click(); true`); };   // 計算結果は最初は隠れているので、ふだんは「見る」を押して試す
 
   // ---- どの組でも使う小道具 ----
   const F = { w: 640, h: 480 };
@@ -695,8 +695,10 @@ try {
   {
     const alpha = () => ev(`(() => { const c = document.getElementById("overlay"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; })()`);
     const shown = (sel) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).display !== "none"`);
-    await load("?fake=1");
+    await load("?fake=1", false);
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(目安)");
+    check("S0 開いた直後は、計算結果を隠している。ボタンは「計算結果を見る」。呼吸数のカードは出ている", (await st()).hideDetails && !(await shown("#waves")) && !(await shown("#compare")) && (await shown("#breath")) && (await text("#details")) === "計算結果を見る" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "true");
+    await click("details");
     await sleep(500);
     const noFace = await alpha();
     check("D1 顔が無く、枠が固定されていない時は、頭の位置の目安(点線のだ円と文字)が、映像の上に出る", noFace > 300, String(noFace));
@@ -716,7 +718,7 @@ try {
     // 計算結果のオン・オフ(枠が固定された状態で)
     const hidden = ["#waves", "#compare", "#skin", ".tips"], always = ["#measure", "#guide", "#breath", "#details", "#pause", "#stage"];
     const on = await alpha();
-    check("S1 はじめは、計算結果が見えている(枠・点・線が描かれ、波形・比較の表・点の数・肌の割合・つまみ・注意書きが出る)。ボタンは「計算結果を隠す」", on > 1000 && (await Promise.all(hidden.map(shown))).every(Boolean) && (await shown(".panel.detail")) && (await text("#details")) === "計算結果を隠す" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "false", String(on));
+    check("S1 「見る」を押すと、計算結果が見える(枠・点・線が描かれ、波形・比較の表・点の数・肌の割合・つまみ・注意書きが出る)。ボタンは「計算結果を隠す」", on > 1000 && (await Promise.all(hidden.map(shown))).every(Boolean) && (await shown(".panel.detail")) && (await text("#details")) === "計算結果を隠す" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "false", String(on));
     await ev(`document.getElementById("details").click(); true`);
     await sleep(300);
     const off = await alpha();

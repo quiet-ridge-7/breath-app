@@ -18,7 +18,7 @@ import { createProjection } from "./projection.mjs";
 import { collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-22";
+export const VERSION = "M2-23";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -45,7 +45,7 @@ const small = document.createElement("canvas"), sctx = small.getContext("2d", { 
 const patch = document.createElement("canvas"), pctx = patch.getContext("2d", { willReadFrequently: true });
 patch.width = patch.height = PATCH;
 // areas: 顔に合わせた枠の位置(なめらかに追う)。lock: 枠の固定。sels: 枠ごとの、選んだ点と追跡
-const state = { hideDetails: false, steady: TOUCH, person: null, use: defaultPlaces(), model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, pose: null, poseText: "姿勢の部品を準備しています", poseFind: null, poseAt: 0, bands: {}, specLabels: {} };
+const state = { hideDetails: true, steady: TOUCH, person: null, use: defaultPlaces(), model: null, face: null, faceAt: 0, wide: false, areas: {}, sels: {}, lock: newLock(), measure: null, prep: null, last: null, collar: null, collarAt: 0, skin: null, detectAt: 0, paused: false, minScore: DEFAULT_MIN_SCORE, camera: "カメラを準備しています", modelText: "顔の部品を準備しています", segment: null, segText: "肩の部品を準備しています", shoulders: null, shoulderAt: 0, pose: null, poseText: "姿勢の部品を準備しています", poseFind: null, poseAt: 0, bands: {}, specLabels: {} };
 
 const keys = () => (state.wide ? ["wide"] : ["neck", "notch"]);
 const activeKeys = () => (state.wide ? ["wide"] : KEYS.filter((key) => state.use[key]));   // そのうち、使う枠

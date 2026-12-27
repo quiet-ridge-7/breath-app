@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="呼吸数の測定">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="details-off">
   <div id="merged" aria-live="polite">
     <p class="mergedName">まとめの呼吸数</p>
     <p class="mergedMain"><b id="mergedRate">—</b> <span id="mergedUnit"></span></p>
@@ -32,7 +32,7 @@
         <canvas id="view"></canvas>
         <canvas id="overlay"></canvas>
       </div>
-      <button id="details" type="button" class="sub" aria-pressed="false">計算結果を隠す</button>
+      <button id="details" type="button" class="sub" aria-pressed="true">計算結果を見る</button>
       <button id="openPlaces" type="button" class="sub">測る位置を選ぶ</button>
       <p id="placesNow" class="note"></p>
       <p id="status">カメラを準備しています</p>
