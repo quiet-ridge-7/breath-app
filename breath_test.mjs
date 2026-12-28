@@ -213,5 +213,12 @@ check("B15 タップが2回以下、または短すぎる時は、出さない",
   const lines = toCsv(s, [0.2]).trim().split("\n");
   check("B16 CSV: 見出し + コマの数。タップは、直後のコマに付く", lines.length === 3 && lines[0] === "time_s,moved,tap,x0,y0,ok0,x1,y1,ok1" && lines[2].startsWith("0.500,1,1,"), lines.join(" | "));
 }
+{
+  // 40回より速い呼吸は、回数を出さず「速い」の印。15秒の測定で
+  const run = (bpm, seed = 3) => analyze(make({ seed, sec: 15, bpm, drift: 0.005 }), { ...BR, average: true });
+  const over = [45, 50, 55].map((v) => run(v)), under = [8, 15, 30, 38].map((v) => run(v)), still = [1, 2, 3, 4, 5].map((s) => run(0, s));
+  check("B30 45、50、55 回/分は、3つの判定に「速い」の印が付く", over.every((a) => a.fast && a.avg.fast && a.sine.fast), JSON.stringify(over.map((a) => [a.fast, a.avg?.rough])));
+  check("B31 8〜38 回/分と、呼吸のない揺れには、印が付かない", [...under, ...still].every((a) => !a.fast && !a.avg?.fast), JSON.stringify([under.map((a) => a.fast), still.map((a) => a.fast)]));
+}
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

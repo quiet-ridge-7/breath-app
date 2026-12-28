@@ -56,17 +56,19 @@ export function circlesFilter(circles, cut) {
 }
 
 // 回数の表示。合格は「(判定)」、基準に合わないが山がある時は「(参考)」。波が作れない時は「測れません」
+export const FAST_LABEL = Math.round(BR.hi * 60) + "回以上";   // 回数を出す範囲より速い動きが、いちばん強い時
 export function rateLabel(r) {
+  if (r?.fast) return FAST_LABEL;
   if (r?.ok) return r.bpm.toFixed(1) + "(判定)";
   return r && r.rough != null && r.wave?.length !== 0 ? r.rough.toFixed(1) + "(参考)" : "測れません";
 }
 
 // 手ぶれを補正した回数は、いつも「(参考)」
-export const fixedLabel = (r) => (r?.rough != null && r.wave?.length !== 0 ? r.rough.toFixed(1) + "(参考)" : "測れません");
+export const fixedLabel = (r) => (r?.fast ? FAST_LABEL : r?.rough != null && r.wave?.length !== 0 ? r.rough.toFixed(1) + "(参考)" : "測れません");
 
 // 波形の欄の最初に出す、回数のまとめ(測定の後だけ。平均の判定がある時に使う)
 export function summaryText(result) {
-  const one = (r) => rateLabel(r) + (r && !r.ok && r.message ? " 理由: " + r.message : "");
+  const one = (r) => rateLabel(r) + (r && !r.ok && !r.fast && r.message ? " 理由: " + r.message : "");
   const half = (v) => (v == null ? "—" : v.toFixed(1));
   const q = result.quality;
   return "今の判定: " + one(result) + "。" + (result.avg ? "スペクトル平均: " + one(result.avg) + "。" : "")
@@ -122,7 +124,7 @@ export const EXTRA_TEXT = {
 };
 const extraWhy = (n) => (!n.found ? "顔が小さすぎるか、画面からはみ出しています" : "点が少なすぎます(" + EXTRA_TEXT[n.kind].need + ")。" + EXTRA_TEXT[n.kind].head(n));
 // 鼻先と、鼻すじの上の方の、上下の差。いつも参考。動きが小さすぎるか、そろわない時は、数字を出さない
-export const nodText = (r) => "鼻先との差: " + (r && r.reason !== "none" && r.rough != null ? r.rough.toFixed(1) + "(参考)" : "はっきりしません");
+export const nodText = (r) => "鼻先との差: " + (r?.fast ? FAST_LABEL : r && r.reason !== "none" && r.rough != null ? r.rough.toFixed(1) + "(参考)" : "はっきりしません");
 
 // 波形の欄の説明(測定していなければ n は null)
 export function extraWaveText(n, result = null) {
@@ -140,7 +142,7 @@ export function extraWaveText(n, result = null) {
 export function extraResultText(entry) {
   if (!entry) return { main: "—", note: "" };
   if (!entry.result) return { main: "測れません", note: extraWhy(entry) };
-  return { main: rateLabel(entry.result), note: (entry.result.ok ? "" : "理由: " + entry.result.message + "。") + EXTRA_TEXT[entry.kind].short(entry) + (entry.kind === "bridge" ? "。" + nodText(entry.nod) : "") };
+  return { main: rateLabel(entry.result), note: (entry.result.fast ? "速い動きがいちばん強いです。" : entry.result.ok ? "" : "理由: " + entry.result.message + "。") + EXTRA_TEXT[entry.kind].short(entry) + (entry.kind === "bridge" ? "。" + nodText(entry.nod) : "") };
 }
 
 // 比較の表の1マス。オフで測った時も「—」
@@ -153,6 +155,7 @@ export function compareExtra(last, kind, row) {
 
 // スペクトルのグラフの山の数値。avg: 平均の判定の結果。山がなければ ""
 export function peakLabel(name, avg) {
+  if (avg?.fast) return name + " " + FAST_LABEL;
   if (!avg || avg.rough == null) return "";
   return name + " " + avg.rough.toFixed(1) + "回/分(" + (avg.rough / 60).toFixed(2) + " Hz)" + (avg.ok ? "" : " 参考");
 }
@@ -200,6 +203,7 @@ export function resultText(entry) {
   if (!entry) return { main: "—", note: "" };
   const note = "使った点 " + entry.count + " 個";
   if (!entry.result) return { main: "測れません", note: "点が少なすぎます(" + MEASURE.minPoints + " 個以上が必要)。" + note };
+  if (entry.result.fast) return { main: FAST_LABEL, note: "速い動きがいちばん強いです。" + note };
   if (entry.result.ok) return { main: rateLabel(entry.result), note };
   return { main: rateLabel(entry.result), note: "理由: " + entry.result.message + "。" + note };
 }

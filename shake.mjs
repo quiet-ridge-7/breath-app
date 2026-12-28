@@ -148,7 +148,7 @@ export const FIX_NAMES = { neck: "首の", notch: "胸骨上窩の", result: "�
 export function fixedSameAsShake(last, opt = SHAKE) {
   if (!last.fix) return [];
   const list = Object.entries(last.fix).flatMap(([key, group]) => Object.entries(group).map(([kind, r]) => [(key === "extras" ? "" : FIX_NAMES[key]) + FIX_NAMES[kind], r]));
-  return list.filter(([, r]) => r?.rough != null && last.shake.rates?.some((v) => Math.abs(v - r.rough) <= opt.sameRate)).map(([name]) => name);
+  return list.filter(([, r]) => !r?.fast && r?.rough != null && last.shake.rates?.some((v) => Math.abs(v - r.rough) <= opt.sameRate)).map(([name]) => name);
 }
 
 // 測定の後の文。s: { count(背景の点), usable } と shakeSummary の結果。same: sameAsShake(肩の左右)と fixedSameAsShake(名前)の結果

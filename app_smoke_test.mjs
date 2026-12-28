@@ -113,7 +113,7 @@ try {
       const make = (rgb, seed) => { const t = document.createElement("canvas"); t.width = 640; t.height = 500; const g = t.getContext("2d"); let s = seed; for (let j = 0; j < 500; j += 5) for (let i = 0; i < 640; i += 5) { s = (s * 16807) % 2147483647; const k = 0.75 + (s % 1000) / 2000; g.fillStyle = "rgb(" + rgb.map((v) => Math.round(Math.min(255, v * k))).join(",") + ")"; g.fillRect(i, j, 5, 5); } return t; };
       const skin = make([200, 150, 125], 11), cloth = make([50, 60, 90], 23);
       const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d");
-      const draw = () => { const dy = 0.8 * Math.sin((2 * Math.PI * performance.now()) / 4000); x.drawImage(skin, 0, dy - 10); x.save(); x.beginPath(); x.moveTo(0, 189 + dy); x.lineTo(320, 285 + dy); x.lineTo(640, 189 + dy); x.lineTo(640, 480); x.lineTo(0, 480); x.clip(); x.drawImage(cloth, 0, dy - 10); x.restore(); };
+      const draw = () => { const dy = 0.8 * Math.sin((2 * Math.PI * performance.now() * (Number(new URLSearchParams(location.search).get("bpm")) || 15)) / 60000); x.drawImage(skin, 0, dy - 10); x.save(); x.beginPath(); x.moveTo(0, 189 + dy); x.lineTo(320, 285 + dy); x.lineTo(640, 189 + dy); x.lineTo(640, 480); x.lineTo(0, 480); x.clip(); x.drawImage(cloth, 0, dy - 10); x.restore(); };
       draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     if (/gum=(collar|beige|gray|plain)/.test(location.search)) navigator.mediaDevices.getUserMedia = () => { const c = document.createElement("canvas"); c.width = 640; c.height = 480; const x = c.getContext("2d"); const draw = () => { const kind = /gum=(\\w+)/.exec(location.search)[1]; x.fillStyle = kind === "gray" || kind === "plain" ? "#b4b4b4" : "rgb(200,150,125)"; x.fillRect(0, 0, 640, 480); if (kind === "gray" || kind === "plain") { x.fillStyle = "rgb(200,150,125)"; x.fillRect(220, 20, 200, 185); } if (kind !== "plain") { x.fillStyle = kind === "beige" ? "rgb(165,125,105)" : kind === "gray" ? "#3c3c3c" : "rgb(50,60,90)"; x.beginPath(); x.moveTo(0, 174); x.lineTo(320, 270); x.lineTo(640, 174); x.lineTo(640, 480); x.lineTo(0, 480); x.fill(); } }; draw(); setInterval(draw, 33); return Promise.resolve(c.captureStream(30)); };
     // 肩の線の試験: 明るい背景、肌の顔と首、暗い服(肩はなだらかに下がる)
@@ -431,6 +431,20 @@ try {
   await setFace(null);   // 準備の途中で顔が見えなくなる(約1秒で、固定が解除される)
   await waitFor(`!window.__breath2().preparing`, "準備の終わり", 8000); await sleep(300);
   check("R4 準備の終わりに枠が固定されていなければ、開始しないで理由を出す", !(await st()).measuring && !(await st()).preparing && /固定されていなかった/.test(await text("#measureNote")), await text("#measureNote"));
+
+  // ---- 40回より速い動き ----
+  await load("?gum=breath&fake=1&prep=1&sec=15&bpm=50");
+  await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(速い呼吸)");
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線(速い呼吸)", 10000);
+  await startM(); await waitFor(`!window.__breath2().measuring`, "終わり(速い呼吸)", 60000); await sleep(300);
+  const quick = [await text("#mergedRate"), await text("#mergedUnit"), await text("#mergedNote"), await text("#brNeck"), await text("#brNeckProj"), await text("#mergedBand")];
+  check("MG7 50回/分の動きは、一番上もカードも「40回以上」で、6回などの数は出さない", quick[0] === "40" && /^回\/分以上/.test(quick[1]) && /40回より速い/.test(quick[2]) && quick[3] === "40回以上" && quick[4] === "40回以上" && /速い範囲/.test(quick[5]), JSON.stringify(quick));
+  if (process.env.SHOT) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await ev(`scrollTo(0, 0); true`); await sleep(500);
+    fs.writeFileSync(path.join(process.env.SHOT, "fast_phone.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
 
   }
   if (want("肩")) {

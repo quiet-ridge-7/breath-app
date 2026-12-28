@@ -1,5 +1,5 @@
 // measure_test.mjs — 測定の部品の試験。  実行: node measure_test.mjs
-import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareText, compareShoulderProj, compareBridgeProj, summaryText, shoulderWaveText, compareShoulder, peakLabel, compareExtra, fixedLabel } from "./measure.mjs";
+import { MEASURE, lineAt, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareText, compareShoulderProj, compareBridgeProj, summaryText, shoulderWaveText, compareShoulder, peakLabel, compareExtra, fixedLabel, rateLabel, nodText } from "./measure.mjs";
 import { TR, selectPoints, createTracker, blur } from "./track.mjs";
 import { makeTexture } from "./test_images.mjs";
 
@@ -78,6 +78,11 @@ check("M14 グラフの山の数値: 回/分と Hz。合格でない時は参考
   const last = { keys: ["neck"], neck: { result: r(23) }, extras: { bridge: { result: r(23) } }, fix: { neck: { result: r(15) }, extras: { bridge: r(14) } } };
   const t = [compareText(last, "result", "now"), compareText(last, "result", "avg"), compareExtra(last, "bridge", "now"), compareText({ ...last, fix: null }, "result", "now")];
   check("手ぶれ補正がある時は、表の2行目に「(参考)」で並べる", t[0] === "首 23.0(判定)\n首補正 15.0(参考)" && t[1] === "首 24.0(参考)\n首補正 16.0(参考)" && t[2] === "23.0(判定)\n補正 14.0(参考)" && t[3] === "首 23.0(判定)" && fixedLabel({ rough: null }) === "測れません", JSON.stringify(t));
+}
+{
+  const r = { ok: false, fast: true, rough: 6.6, wave: [1], reason: "none", message: "x" };
+  const t = [rateLabel(r), peakLabel("首", r), resultText({ count: 9, result: r }).main, nodText(r)];
+  check("M18 速い時は、どの表示も「40回以上」で、6回などの数は出さない", t[0] === "40回以上" && t[1] === "首 40回以上" && t[2] === "40回以上" && t[3] === "鼻先との差: 40回以上", JSON.stringify(t));
 }
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);
