@@ -45,7 +45,7 @@ export function mergeRates(items, opt = BR, cfg = MERGE) {
   const mine = (it) => roughPeak(it.sp, opt), near = (it) => { const v = mine(it); return v !== null && Math.abs(v - rate) <= cfg.agreeBand; };
   const names = list.filter(near).map((it) => it.name), others = list.filter((it) => !near(it)).map((it) => it.name);
   const sure = list.some((it) => it.avg.ok && !it.avg.reference) && names.length >= cfg.minAgree && names.length / list.length >= cfg.minAgreeShare;
-  return { rate, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum, items: list.map((it) => ({ name: it.name, spectrum: it.sp, near: near(it) })) };
+  return { rate, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum };
 }
 
 export function mergeText(m) {

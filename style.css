@@ -15,10 +15,8 @@ h1 { font-size: 20px; margin: 14px 0 0; }
 #mergedSpec { display: block; width: 100%; max-width: 600px; height: auto; margin: 6px auto 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 #merged #mergedLegend { font-size: 12px; color: var(--sub); }
 #mergedSpec[hidden], #merged #mergedLegend[hidden] { display: none; }
-#mergedLegend .key { display: inline-block; width: 16px; height: 2px; margin: 0 4px 0 8px; vertical-align: middle; background: #9aa8ba; }
-#mergedLegend .key.main { height: 4px; background: #fff; }
-#mergedLegend .key.diff { background: #ff922b; }
-#mergedLegend .key.band { height: 10px; background: rgba(105, 219, 124, 0.45); }
+#mergedLegend .key { display: inline-block; width: 16px; height: 10px; margin-right: 4px; vertical-align: middle; }
+#mergedLegend .key.band { background: rgba(105, 219, 124, 0.45); }
 #mergedNote { min-height: 1.6em; font-size: 13px; color: var(--sub); }
 .note, .tips, footer { color: var(--sub); font-size: 13px; }
 .note { margin: 4px 0 10px; }

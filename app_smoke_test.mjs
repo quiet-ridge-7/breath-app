@@ -358,9 +358,9 @@ try {
   check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠、そろった数の説明)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && /^使った結果 \d+ 個のうち \d+ 個が同じ回数$/.test(mg.note) && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
   await click("details"); await sleep(200);
   check("MG4 「計算結果を隠す」でも、まとめの呼吸数は残る", (await merged()).shown && (await merged()).rate === mg.rate);
-  const curve = () => ev(`(() => { const c = document.getElementById("mergedSpec"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, grey = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) white++; else if (Math.abs(d[i] - 154) < 45 && d[i + 2] > d[i]) grey++; } const r = c.getBoundingClientRect(); return { hidden: c.hidden, shown: getComputedStyle(c).display !== "none", white, grey, fits: r.right <= innerWidth + 1, legend: getComputedStyle(document.getElementById("mergedLegend")).display !== "none" }; })()`);
+  const curve = () => ev(`(() => { const c = document.getElementById("mergedSpec"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) white++; } const r = c.getBoundingClientRect(); return { hidden: c.hidden, shown: getComputedStyle(c).display !== "none", white, fits: r.right <= innerWidth + 1, legend: getComputedStyle(document.getElementById("mergedLegend")).display !== "none" }; })()`);
   const cv = await curve();
-  check("MG6 まとめの回数の下に、曲線(太い白と、細い元の結果)と説明が出る。計算結果を隠していても出る", !cv.hidden && cv.shown && cv.legend && cv.white > 300 && cv.grey > 300 && cv.fits, JSON.stringify(cv));
+  check("MG6 まとめの回数の下に、太い曲線と、帯の説明が出る。計算結果を隠していても出る", !cv.hidden && cv.shown && cv.legend && cv.white > 300 && cv.fits, JSON.stringify(cv));
   if (process.env.SHOT) for (const [name, width, height, mobile] of [["merged_pc", 1200, 900, false], ["merged_phone", 390, 844, true]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await ev(`scrollTo(0, 0); true`); await sleep(500);
     fs.writeFileSync(path.join(process.env.SHOT, name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));

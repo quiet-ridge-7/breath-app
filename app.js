@@ -543,20 +543,18 @@ function showMerged() {
   if (number) drawMerged(m);
 }
 
-// まとめの回数の曲線。太い線 = 重みをつけて平均したスペクトル、細い線 = 元の結果(違う回数は橙)、帯 = 同じとみなす幅
+// まとめの回数の曲線。線 = 重みをつけて平均したスペクトル、帯 = 同じとみなす幅
 function drawMerged(m) {
   const c = $("mergedSpec"), g = c.getContext("2d"), W = c.width, H = c.height, top0 = 30, base = H - 30;
   const from = 5, to = 42, px = (bpm) => ((bpm - from) / (to - from)) * (W - 1), inRange = (f) => f >= BR.lo - 1e-9 && f <= BR.hi + 1e-9;   // 線は、回数を探す範囲(6〜40回)だけ描く
   // 平均の前と同じく、呼吸の速さの範囲の合計を 1 にそろえる
   const points = (sp) => { const total = sp.freqs.reduce((s, f, k) => s + (inRange(f) ? sp.power[k] : 0), 0) || 1; return sp.freqs.map((f, k) => ({ f, bpm: f * 60, p: sp.power[k] / total })).filter((p) => inRange(p.f)); };
-  const thin = m.items.map((it) => ({ near: it.near, pts: points(it.spectrum) })), main = points(m.spectrum);
-  const top = Math.max(...[main, ...thin.map((t) => t.pts)].flatMap((pts) => pts.map((p) => p.p))) || 1;
+  const main = points(m.spectrum), top = Math.max(...main.map((p) => p.p)) || 1;
   const line = (pts, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); pts.forEach((p, i) => { const x = px(p.bpm), y = base - Math.min(1.05, p.p / top) * (base - top0); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); };
   g.clearRect(0, 0, W, H);
   g.fillStyle = "rgba(105, 219, 124, 0.22)"; g.fillRect(px(m.rate - MERGE.agreeBand), top0, px(m.rate + MERGE.agreeBand) - px(m.rate - MERGE.agreeBand), base - top0);
   g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "20px sans-serif"; g.lineWidth = 1;
   for (let b = 10; b <= 40; b += 10) { g.beginPath(); g.moveTo(px(b), top0); g.lineTo(px(b), base); g.stroke(); g.fillText(b + "回", px(b) - 16, H - 7); }
-  for (const t of thin) line(t.pts, t.near ? "rgba(154, 168, 186, 0.75)" : "#ff922b", 1.5);
   line(main, "#ffffff", 4);
   const text = "▼ " + m.rate.toFixed(1) + "回/分";
   g.fillStyle = "#ffffff"; g.font = "bold 22px sans-serif"; g.fillText(text, Math.max(2, Math.min(W - g.measureText(text).width - 4, px(m.rate) - 8)), 22);
