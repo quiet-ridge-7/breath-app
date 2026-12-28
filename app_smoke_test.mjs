@@ -461,6 +461,19 @@ try {
     await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   }
 
+  // 「計算結果」を隠している間は、途中の波形を計算しない。開くと、出る
+  await load("?gum=breath&fake=1&sec=20&prep=1", false);
+  await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(途中の波形)");
+  await setFace({ cx: 320, top: 73, h: 160, w: 120 });
+  await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線(途中の波形)", 15000);
+  const liveNow = () => ev(`["waveNeck","waveNotch"].map((id) => document.getElementById(id).toDataURL() + document.getElementById(id + "Note").textContent).join("|")`);
+  await startM(); await sleep(500);
+  const atStart = await liveNow(); await sleep(9000);
+  const whileHidden = await liveNow();
+  await click("details"); await sleep(3500);
+  const whileShown = await liveNow();
+  check("MG11 「計算結果」を隠している間は、途中の波形を描かない。開くと描く", whileHidden === atStart && whileShown !== whileHidden && (await st()).measuring, JSON.stringify({ same: whileHidden === atStart, changed: whileShown !== whileHidden }));
+  await click("cancel"); await sleep(300);
   }
   if (want("肩")) {
   // ---- 肩の線 ----

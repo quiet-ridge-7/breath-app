@@ -18,7 +18,7 @@ import { createProjection } from "./projection.mjs";
 import { MERGE, collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-33";
+export const VERSION = "M2-34";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -770,7 +770,8 @@ function measureFrame(now) {
   pushLive(m, t);
   if (t >= REC_SEC) { m.computing = true; m.remain = 0; finishMeasure(m); return; }
   // 途中の波形は、点の動きと、オンにしたオプションの方法だけ。1秒ごとに、順番に計算する(ほかの方法は重いので、終わりに1回だけ)
-  if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
+  // 途中の波形は「計算結果」の欄にしか出ないので、隠れている間は計算しない(毎秒の引っかかりをなくす)
+  if (!state.hideDetails && t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
     m.shownAt = now;
     const turns = [...Object.keys(m.boxes), ...Object.keys(m.extras)], key = turns[m.turn++ % (turns.length || 1)], b = m.boxes[key];
     if (m.extras[key]) { const n = m.extras[key]; if (n.usable) showExtra(key, n, analyzeExtra(n, false)); }
