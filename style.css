@@ -17,7 +17,7 @@ h1 { font-size: 20px; margin: 14px 0 0; }
 #mergedSpec[hidden], #merged #mergedLegend[hidden] { display: none; }
 #mergedLegend .key { display: inline-block; width: 16px; height: 10px; margin-right: 4px; vertical-align: middle; }
 #mergedLegend .key.band { background: rgba(105, 219, 124, 0.45); }
-#mergedNote { min-height: 1.6em; font-size: 13px; color: var(--sub); }
+#mergedNote { font-size: 13px; color: var(--sub); }
 .note, .tips, footer { color: var(--sub); font-size: 13px; }
 .note { margin: 4px 0 10px; }
 #cameraSwap { display: inline-block; padding: 6px 0; color: var(--blue); }

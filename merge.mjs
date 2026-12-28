@@ -55,13 +55,8 @@ export function mergeRates(items, opt = BR, cfg = MERGE) {
   return { rate, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum };
 }
 
+// 画面の文。回数がある時は、数だけを出す(確かでない時は「(参考)」)。note は、測れない時の案内だけ
 export function mergeText(m) {
   if (!m || m.rate === null) return { main: "測れません", note: "使える結果が足りません。測り直してください" };
-  if (m.fast) return { main: m.rate + "回以上" + (m.level === "ok" ? "" : "(参考)"), note: "使った結果 " + m.used + " 個のうち " + m.agree + " 個が、" + m.rate + "回より速い動きでした" };
-  const main = m.rate.toFixed(1) + (m.level === "ok" ? "" : "(参考)");
-  const share = "使った結果 " + m.used + " 個のうち " + m.agree + " 個が同じ回数";
-  const note = m.level === "ok" ? share
-    : m.used < MERGE.minAgree ? "使った結果は " + m.used + " 個だけです。ほかの位置も選んで測ると、比べられます"
-    : share + "。結果がそろいません。測り直してください" + (m.others.length ? "(違う: " + m.others.join("、") + ")" : "");
-  return { main, note };
+  return { main: (m.fast ? m.rate + "回以上" : m.rate.toFixed(1)) + (m.level === "ok" ? "" : "(参考)"), note: "" };
 }

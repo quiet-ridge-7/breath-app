@@ -16,7 +16,7 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
   const m = mergeRates([item("a", 15, { seed: 1 }), item("b", 15, { seed: 2 }), item("c", 15, { seed: 3 }), item("d", 15, { seed: 4 })]);
   check("G1 4か所とも 15 回/分なら、15 ± 1 で、はっきりした数(ok)", Math.abs(m.rate - 15) <= 1 && m.level === "ok" && m.agree === 4 && m.used === 4, JSON.stringify([m.rate, m.level, m.agree]));
   const t = mergeText(m);
-  check("G2 文: 「使った結果 4 個のうち 4 個が同じ回数」で、(参考)が付かない", /^1[45]\.\d$/.test(t.main) && t.note === "使った結果 4 個のうち 4 個が同じ回数", JSON.stringify(t));
+  check("G2 文: 回数だけで、(参考)も説明の文もない", /^1[45]\.\d$/.test(t.main) && t.note === "", JSON.stringify(t));
 }
 {
   const m = mergeRates([item("a", 15, { seed: 1 }), item("b", 15, { seed: 2 }), item("c", 15, { seed: 3 }), item("x", 27, { seed: 4, peak: 0.5, ok: false })]);
@@ -25,7 +25,7 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
 {
   const m = mergeRates([item("a", 12, { seed: 1 }), item("b", 18, { seed: 2 }), item("c", 24, { seed: 3 }), item("d", 30, { seed: 4 })]);
   const t = mergeText(m);
-  check("G4 みんな違う回数なら「参考」で、測り直しを案内する", m.level === "ref" && /\(参考\)$/.test(t.main) && /測り直してください/.test(t.note), JSON.stringify([m.level, t]));
+  check("G4 みんな違う回数なら「参考」", m.level === "ref" && /\(参考\)$/.test(t.main) && t.note === "", JSON.stringify([m.level, t]));
 }
 {
   const m = mergeRates([item("a", 15, { reference: true, ok: false }), item("b", 15, { reference: true, ok: false, seed: 2 }), item("c", 15, { reference: true, ok: false, seed: 3 })]);
@@ -33,10 +33,10 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
 }
 {
   const one = mergeRates([item("a", 15)]), text = mergeText(one);
-  check("G6 1か所だけなら、「参考」で出して、1個だけだと伝える", one.level === "ref" && Math.abs(one.rate - 15) <= 1 && /\(参考\)$/.test(text.main) && /1 個だけ/.test(text.note), JSON.stringify([one.rate, one.level, text]));
+  check("G6 1か所だけなら、「参考」で出す", one.level === "ref" && Math.abs(one.rate - 15) <= 1 && /\(参考\)$/.test(text.main) && text.note === "", JSON.stringify([one.rate, one.level, text]));
   const quick = mergeRates([item("a", 50, { seed: 1 }), item("b", 50, { seed: 2, ok: false })].map((it) => ({ ...it, avg: { ...it.avg, fast: true } })));
   const t50 = mergeText(quick);
-  check("G12 全部が 50 回/分なら、「40回以上」。緩い数は出さない", quick.fast && quick.rate === 40 && quick.agree === 2 && t50.main === "40回以上" && /40回より速い/.test(t50.note) && !mergeRates([item("a", 15, { seed: 1 }), item("b", 38, { seed: 2 })]).fast, JSON.stringify([quick.fast, quick.rate, t50]));
+  check("G12 全部が 50 回/分なら、「40回以上」。緩い数は出さない", quick.fast && quick.rate === 40 && quick.agree === 2 && t50.main === "40回以上" && t50.note === "" && !mergeRates([item("a", 15, { seed: 1 }), item("b", 38, { seed: 2 })]).fast, JSON.stringify([quick.fast, quick.rate, t50]));
   check("G7 何もなければ、測れません", mergeRates([]).rate === null && mergeText(null).main === "測れません", "");
 }
 {

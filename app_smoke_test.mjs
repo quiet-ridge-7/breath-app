@@ -324,7 +324,7 @@ try {
   check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
   const merged = () => ev(`(() => { const b = document.getElementById("merged"), r = b.getBoundingClientRect(), t = (i) => document.getElementById(i).textContent; return { first: document.body.firstElementChild === b, rate: t("mergedRate"), unit: t("mergedUnit"), note: t("mergedNote"), cls: b.className, shown: r.height > 0, inView: r.top >= -1 && r.bottom <= window.innerHeight + 1, size: parseFloat(getComputedStyle(document.getElementById("mergedRate")).fontSize) }; })()`);
   const mg0 = await merged();
-  check("MG1 まとめの呼吸数の欄は、画面の一番上にある。測定の前は「—」", mg0.first && mg0.shown && mg0.inView && mg0.rate === "—" && mg0.unit === "" && (await ev(`getComputedStyle(document.getElementById("mergedSpec")).display === "none"`)), JSON.stringify(mg0));
+  check("MG1 「呼吸数」の欄は、画面の一番上にある。測定の前は「—」", (await ev(`document.querySelector("#merged .mergedName").textContent`)) === "呼吸数" && mg0.first && mg0.shown && mg0.inView && mg0.rate === "—" && mg0.unit === "" && (await ev(`getComputedStyle(document.getElementById("mergedSpec")).display === "none"`)), JSON.stringify(mg0));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
   await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線", 10000);
   await sleep(500);
@@ -355,7 +355,7 @@ try {
   check("M6 首と胸骨上窩の両方で、15 ± 1 回/分", r.last.neck.ok && r.last.notch.ok && Math.abs(r.last.neck.bpm - 15) <= 1 && Math.abs(r.last.notch.bpm - 15) <= 1, JSON.stringify(r.last));
   check("M7 結果と使った点の数が、右の欄に出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNeck")) && /^1[456]\.\d\(判定\)$/.test(await text("#brNotch")) && /使った点 \d+ 個/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
   const mg = await merged(), sum = r.merge;
-  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠、そろった数の説明)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && /^使った結果 \d+ 個のうち \d+ 個が同じ回数$/.test(mg.note) && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
+  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠。説明の文はない)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && mg.note === "" && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
   await click("details"); await sleep(200);
   check("MG4 「計算結果を隠す」でも、まとめの呼吸数は残る", (await merged()).shown && (await merged()).rate === mg.rate);
   const curve = () => ev(`(() => { const c = document.getElementById("mergedSpec"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) white++; } const r = c.getBoundingClientRect(); return { hidden: c.hidden, shown: getComputedStyle(c).display !== "none", white, fits: r.right <= innerWidth + 1, legend: getComputedStyle(document.getElementById("mergedLegend")).display !== "none" }; })()`);
@@ -439,7 +439,7 @@ try {
   await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線(速い呼吸)", 10000);
   await startM(); await waitFor(`!window.__breath2().measuring`, "終わり(速い呼吸)", 60000); await sleep(300);
   const quick = [await text("#mergedRate"), await text("#mergedUnit"), await text("#mergedNote"), await text("#brNeck"), await text("#brNeckProj"), await text("#mergedBand")];
-  check("MG7 50回/分の動きは、一番上もカードも「40回以上」で、6回などの数は出さない", quick[0] === "40" && /^回\/分以上/.test(quick[1]) && /40回より速い/.test(quick[2]) && quick[3] === "40回以上" && quick[4] === "40回以上" && /速い範囲/.test(quick[5]), JSON.stringify(quick));
+  check("MG7 50回/分の動きは、一番上もカードも「40回以上」で、6回などの数は出さない", quick[0] === "40" && /^回\/分以上/.test(quick[1]) && quick[2] === "" && quick[3] === "40回以上" && quick[4] === "40回以上" && /速い範囲/.test(quick[5]), JSON.stringify(quick));
   if (process.env.SHOT) {
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await ev(`scrollTo(0, 0); true`); await sleep(500);
     fs.writeFileSync(path.join(process.env.SHOT, "fast_phone.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
