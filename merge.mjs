@@ -7,7 +7,6 @@ export const MERGE = {
   weakWeight: 0.7,    // 判定に合格しなかった(弱い、そろわない)結果の重み
   agreeBand: 2.4,     // まとめた回数と、これ(回/分)以内なら「同じ」とみなす
   minUsed: 1,         // 使った結果が、これ未満なら、まとめない(1個だけの時は「参考」)
-  minAgreeShare: 0.6, // 「同じ」の割合が、これ以上で、はっきりした数(それ未満は「参考」)
   minAgree: 2,        // 「同じ」が、これ未満なら「参考」
 };
 
@@ -44,14 +43,14 @@ export function mergeRates(items, opt = BR, cfg = MERGE) {
   const fast = fastPeak(list.map((it) => ({ sp: it.sp, k: (it.avg.reference ? cfg.refWeight : 1) * (it.avg.ok ? 1 : cfg.weakWeight) })), opt);
   if (fast) {
     const names = list.filter((it) => it.avg.fast).map((it) => it.name), others = list.filter((it) => !it.avg.fast).map((it) => it.name);
-    const sure = names.length >= cfg.minAgree && names.length / list.length >= cfg.minAgreeShare;
+    const sure = names.length >= cfg.minAgree;
     return { rate: Math.round(opt.hi * 60), fast: true, peak: fast.bpm, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum: fast.spectrum };
   }
   const spectrum = averageSpectrum(list, opt), rate = roughPeak(spectrum, opt);
   if (rate === null) return none;
   const mine = (it) => roughPeak(it.sp, opt), near = (it) => { const v = mine(it); return !it.avg.fast && v !== null && Math.abs(v - rate) <= cfg.agreeBand; };
   const names = list.filter(near).map((it) => it.name), others = list.filter((it) => !near(it)).map((it) => it.name);
-  const sure = list.some((it) => it.avg.ok && !it.avg.reference) && names.length >= cfg.minAgree && names.length / list.length >= cfg.minAgreeShare;
+  const sure = list.some((it) => it.avg.ok && !it.avg.reference) && names.length >= cfg.minAgree;
   return { rate, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum };
 }
 

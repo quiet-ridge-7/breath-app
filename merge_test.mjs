@@ -37,6 +37,8 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
   const quick = mergeRates([item("a", 50, { seed: 1 }), item("b", 50, { seed: 2, ok: false })].map((it) => ({ ...it, avg: { ...it.avg, fast: true } })));
   const t50 = mergeText(quick);
   check("G12 全部が 50 回/分なら、「40回以上」。緩い数は出さない", quick.fast && quick.rate === 40 && quick.agree === 2 && t50.main === "40回以上" && t50.note === "" && !mergeRates([item("a", 15, { seed: 1 }), item("b", 38, { seed: 2 })]).fast, JSON.stringify([quick.fast, quick.rate, t50]));
+  const few = mergeRates([item("a", 15, { seed: 1 }), item("b", 15, { seed: 2 }), item("c", 24, { seed: 3, peak: 0.4 }), item("d", 29, { seed: 4, peak: 0.4 }), item("e", 33, { seed: 5, peak: 0.4 })]);
+  check("G13 合格があって「同じ」が2個なら、全体の6割に届かなくても ok", Math.abs(few.rate - 15) <= 1 && few.agree === 2 && few.used === 5 && few.level === "ok", JSON.stringify([few.rate, few.agree, few.level]));
   check("G7 何もなければ、測れません", mergeRates([]).rate === null && mergeText(null).main === "測れません", "");
 }
 {
