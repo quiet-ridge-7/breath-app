@@ -719,7 +719,12 @@ try {
     const shown = (sel) => ev(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).display !== "none"`);
     await load("?fake=1", false);
     await waitFor(`window.__breath2().model && document.getElementById("video").videoWidth > 0`, "準備(目安)");
-    check("S0 開いた直後は、計算結果を隠している。ボタンは「計算結果を見る」。呼吸数のカードは出ている", (await st()).hideDetails && !(await shown("#waves")) && !(await shown("#compare")) && (await shown("#breath")) && (await text("#details")) === "計算結果を見る" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "true");
+    check("S0 開いた直後は、計算結果を隠している。ボタンは「計算結果を見る」。位置ごとの結果も隠している", (await st()).hideDetails && !(await shown("#waves")) && !(await shown("#compare")) && !(await shown("#breath")) && (await text("#cardsButton")) === "位置ごとの結果を見る" && (await text("#details")) === "計算結果を見る" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "true");
+    await click("cardsButton"); await sleep(100);
+    const opened = (await shown("#breath")) && (await text("#cardsButton")) === "位置ごとの結果を隠す" && (await ev(`document.getElementById("cardsButton").getAttribute("aria-pressed")`)) === "true";
+    await click("cardsButton"); await sleep(100);
+    check("S8 ボタンで、位置ごとの結果を出したり隠したりできる", opened && !(await shown("#breath")) && (await text("#cardsButton")) === "位置ごとの結果を見る");
+    await click("cardsButton");   // この後の確認は、出した状態で行う
     await click("details");
     await sleep(500);
     const noFace = await alpha();

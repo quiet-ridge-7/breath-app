@@ -80,7 +80,8 @@
         <button id="cancel" type="button" hidden>中止</button>
       </div>
       <p id="measureNote" class="note">枠が固定されると、測定を始められます。ボタンを押すと、3秒の準備の後に測ります。</p>
-      <div id="breath" class="cards">
+      <button id="cardsButton" type="button" class="sub" aria-pressed="false" aria-controls="breath">位置ごとの結果を見る</button>
+      <div id="breath" class="cards" hidden>
         <div class="card neck neckopt"><span>首の呼吸数</span><i>点の動き</i><b id="brNeck">—</b><i>縦の射影</i><b id="brNeckProj">—</b><small id="brNeckNote"></small></div>
         <div class="card notch notchopt"><span>胸骨上窩の呼吸数</span><i>点の動き</i><b id="brNotch">—</b><i>縦の射影</i><b id="brNotchProj">—</b><small id="brNotchNote"></small></div>
         <div class="card shoulder shrightopt"><span>右肩の呼吸数</span><i>肩の線の動き</i><b id="brRight">—</b><i>縦の射影</i><b id="brRightProj">—</b><small id="brRightNote"></small></div>
