@@ -331,12 +331,15 @@ try {
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる(準備の後)", 8000);
   // 下までスクロールしてから測り始めると、一番上に戻る(スマホの幅)
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  await ev(`scrollTo(0, document.body.scrollHeight); true`);
   await click("measure");
+  await sleep(300);
+  const pressed = await ev(`scrollY`);
   const down = await ev(`scrollTo(0, document.body.scrollHeight); scrollY`);
   await waitFor(`window.__breath2().measuring`, "準備の後の開始", 8000);
   await sleep(1500);
   const top = await ev(`(() => { const r = document.getElementById("merged").getBoundingClientRect(); return { y: scrollY, shown: r.top >= -1 && r.bottom <= innerHeight }; })()`);
-  check("MG10 測定が始まると、画面の一番上(呼吸数の欄)が出る", down > 100 && top.y < 2 && top.shown, JSON.stringify({ down, ...top }));
+  check("MG10 「測定開始」を押した時と、測り始めた時に、画面の一番上(呼吸数の欄)が出る", pressed < 2 && down > 100 && top.y < 2 && top.shown, JSON.stringify({ pressed, down, ...top }));
   await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   const during = await st();
   await sleep(1500);

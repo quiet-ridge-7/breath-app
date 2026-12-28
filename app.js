@@ -18,7 +18,7 @@ import { createProjection } from "./projection.mjs";
 import { MERGE, collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-32";
+export const VERSION = "M2-33";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -410,6 +410,13 @@ function startPrepare() {
   state.prep = { end: performance.now() + PREP_SEC * 1000 };
   state.last = null; clearWaves();
   setText("measureNote", "準備中です。" + PREP_SEC + " 秒の後に測り始めます");
+  showTop();
+}
+
+// 画面の一番上(円と波形)を見せる。なめらかに動かすと、スマホでは途中で打ち消されることがあるので、すぐに移す
+function showTop() {
+  scrollTo(0, 0);
+  requestAnimationFrame(() => scrollTo(0, 0));   // 欄の高さが変わった後にも、もう一度
 }
 
 function endPrepare() {
@@ -708,8 +715,7 @@ function startMeasure() {
   for (const key of Object.keys(SPEC_GRAPHS)) drawSpectrum(key);
   setText("shakeNote", shake ? shakeText(shake.tracker) : "");
   setText("measureNote", warnings);
-  // 測り始めたら、画面の一番上(円と波形)を見せる。準備の間は、動かさない(映像で位置を合わせられる)
-  scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  showTop();
 }
 
 function endMeasure() {
