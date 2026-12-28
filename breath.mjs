@@ -209,12 +209,30 @@ export function fastPeak(list, opt = BR) {
   return near / total >= opt.avgPeakMin ? { bpm, spectrum: sp } : null;
 }
 
+// 回数を選ぶ時は「強さ × 周波数」の山を使う。頭や体のゆっくりした揺れや姿勢のずれは大きいので、
+// 強さだけで選ぶと、6回/分などの遅い回数に引かれる
+export const tilt = (sp) => ({ freqs: sp.freqs, power: sp.power.map((p, k) => p * sp.freqs[k]) });
+
+// 回数にする山。f は tilt の後で、いちばん高い山。q は、はっきり度(もとの強さのうち、山の近くに集まる割合)
+export function pickPeak(sp, opt = BR) {
+  const bpm = roughPeak(tilt(sp), opt);
+  if (bpm === null) return { f: 0, q: 0 };
+  const f = bpm / 60;
+  let total = 0, near = 0;
+  for (let k = 0; k < sp.freqs.length; k++) {
+    if (sp.freqs[k] < opt.lo - 1e-9 || sp.freqs[k] > opt.hi + 1e-9) continue;
+    total += sp.power[k];
+    if (Math.abs(sp.freqs[k] - f) <= opt.peakHalf) near += sp.power[k];
+  }
+  return { f, q: total > 0 ? near / total : 0 };
+}
+
 // 平均したスペクトルで、回数を判定する。reference: 除かずに計算した時など、合格にしない
 function judgeAverage(chans, bins, duration, moved, reference, opt) {
-  const sp = averageSpectrum(chans, opt), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
+  const sp = averageSpectrum(chans, opt), pk = pickPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
   const part = (from, to) => {
     const list = chans.map((c) => { const half = spectrum(detrend(c.d.slice(from, to)), opt.fs); return { sp: half, q: c.q }; });
-    const p = bandPeak(averageSpectrum(list, opt), opt);
+    const p = pickPeak(averageSpectrum(list, opt), opt);
     return p.q > 0 ? p.f * 60 : null;
   };
   const half = Math.floor(bins / 2), halfA = chans.length ? part(0, half) : null, halfB = chans.length ? part(bins - half, bins) : null;
@@ -224,7 +242,7 @@ function judgeAverage(chans, bins, duration, moved, reference, opt) {
     : amp < opt.ampMin ? "none" : pk.q < opt.avgPeakMin || speed < opt.avgSpeedMin ? "weak"
       : null;
   // 前半と後半の回数(halfA, halfB)は、判定には使わず、参考として表示する
-  return { ok: !reason, bpm: reason ? null : pk.f * 60, rough: reason ? roughPeak(sp, opt) : pk.f * 60, reason, message: reason ? REASONS[reason] : "", peak: pk.q, speed, halfA, halfB, reference, spectrum: sp };
+  return { ok: !reason, bpm: reason ? null : pk.f * 60, rough: pk.f > 0 ? pk.f * 60 : null, reason, message: reason ? REASONS[reason] : "", peak: pk.q, speed, halfA, halfB, reference, spectrum: sp };
 }
 
 const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
@@ -287,13 +305,13 @@ export function analyze(samples, opt = BR) {
   // 前半と後半の回数。判定には使わず、参考として表示する
   const halves = (wave) => {
     const half = Math.floor(wave.length / 2);
-    const [a, b] = [wave.slice(0, half), wave.slice(wave.length - half)].map((part) => bandPeak(spectrum(detrend(part), opt.fs), opt));
+    const [a, b] = [wave.slice(0, half), wave.slice(wave.length - half)].map((part) => pickPeak(spectrum(detrend(part), opt.fs), opt));
     q.halfA = a.q > 0 ? a.f * 60 : null; q.halfB = b.q > 0 ? b.f * 60 : null;
   };
   // 合格でない時も、波があれば、参考の回数(rough)を付ける
   const fail = (reason, wave = [], reference = false) => {
     if (wave.length) halves(wave);
-    return { ok: false, bpm: null, rough: wave.length ? roughPeak(spectrum(detrend(wave), opt.fs), opt) : null, reason, message: REASONS[reason], quality: q, wave, reference, avg, sine, fast, fs: opt.fs, duration };
+    return { ok: false, bpm: null, rough: wave.length ? roughPeak(tilt(spectrum(detrend(wave), opt.fs)), opt) : null, reason, message: REASONS[reason], quality: q, wave, reference, avg, sine, fast, fs: opt.fs, duration };
   };
   if (duration < 5) return fail("short");
   const bad = badFrames(samples);
@@ -323,7 +341,7 @@ export function analyze(samples, opt = BR) {
   }
   const { wave, amp } = combine(sel, bins, opt);
   q.amp = amp;
-  const sp = spectrum(detrend(wave), opt.fs), pk = bandPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
+  const sp = spectrum(detrend(wave), opt.fs), pk = pickPeak(sp, opt), sv = bandPeak(speedSpectrum(sp), opt);
   q.peak = pk.q;
   q.speed = Math.abs(sv.f - pk.f) <= opt.peakHalf ? sv.q : 0;
   const bpm = pk.f * 60;

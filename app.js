@@ -9,7 +9,7 @@ import { shoulderTarget, nearBox, findNear } from "./shoulder_near.mjs";
 import { TR, toGray, blur, createTracker } from "./track.mjs";
 import { FACE, NAMES, LOCK, faceFrame, boxesShift, newLock, stepLock, neckArea, twoBoxes, inflate, toBox, smoothArea, areaMoved, strengthOf, countPoints, minScoreFromSlider, sliderFromMinScore, guideText, headGuide, headHint } from "./guide.mjs";
 import { COLLAR, collarArea, findCollarWithSkin, skinReference, skinMap, collarText, shareAbove, shareText, smoothLine } from "./collar.mjs";
-import { scoreText, BR, analyze } from "./breath.mjs";
+import { scoreText, BR, analyze, tilt } from "./breath.mjs";
 import { bandBox, createShoulderTracker } from "./shoulder_track.mjs";
 import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSummary, sameAsShake, fixedSameAsShake, steadyTransform, shakeText, compareSteady } from "./shake.mjs";
 import { bridgeRegion, createBridgeTracker } from "./nose.mjs";
@@ -18,7 +18,7 @@ import { createProjection } from "./projection.mjs";
 import { MERGE, collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-29";
+export const VERSION = "M2-30";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -510,7 +510,7 @@ function drawSpectrum(key) {
   series.forEach((item, index) => {
     const avg = item.avg;
     if (!avg?.spectrum.power.length) return;
-    const pts = avg.spectrum.freqs.map((f, k) => ({ bpm: f * 60, p: avg.spectrum.power[k] })).filter((p) => p.bpm >= SPEC.from && p.bpm <= SPEC.to);
+    const sp = tilt(avg.spectrum), pts = sp.freqs.map((f, k) => ({ bpm: f * 60, p: sp.power[k] })).filter((p) => p.bpm >= SPEC.from && p.bpm <= SPEC.to);
     const top = Math.max(...pts.filter((p) => p.bpm >= BR.lo * 60 && p.bpm <= BR.hi * 60).map((p) => p.p)) || 1;
     g.strokeStyle = item.color; g.lineWidth = series.length > 1 ? Math.max(1.5, 8 - 2.2 * index) : 3; g.setLineDash(avg.reference ? [6, 5] : []); g.beginPath();   // 後の線ほど細く(重なっても見える)
     pts.forEach((p, i) => { const x = px(p.bpm), y = H - 22 - Math.min(1.05, p.p / top) * (H - 30 - top0); if (i) g.lineTo(x, y); else g.moveTo(x, y); });

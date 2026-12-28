@@ -220,5 +220,14 @@ check("B15 タップが2回以下、または短すぎる時は、出さない",
   check("B30 45、50、55 回/分は、3つの判定に「速い」の印が付く", over.every((a) => a.fast && a.avg.fast && a.sine.fast), JSON.stringify(over.map((a) => [a.fast, a.avg?.rough])));
   check("B31 8〜38 回/分と、呼吸のない揺れには、印が付かない", [...under, ...still].every((a) => !a.fast && !a.avg?.fast), JSON.stringify([under.map((a) => a.fast), still.map((a) => a.fast)]));
 }
+{
+  // 呼吸より大きい、ゆっくりした揺れ(0.05 Hz = 3回/分)がある時に、遅い回数に引かれない。15秒の測定で
+  const got = [12, 15, 20].map((bpm) => {
+    const s = make({ seed: bpm, sec: 15, bpm, shared: null }).map((f) => ({ ...f, y: f.y.map((v) => v + 1.0 * Math.sin(2 * Math.PI * 0.05 * f.t + 1)) }));
+    const a = analyze(s, { ...BR, average: true });
+    return [bpm, a.rough && +a.rough.toFixed(1), a.avg.rough && +a.avg.rough.toFixed(1)];
+  });
+  check("B32 大きくゆっくりした揺れがあっても、呼吸の回数(±2)を選ぶ", got.every(([bpm, now, avg]) => Math.abs(now - bpm) <= 2 && Math.abs(avg - bpm) <= 2), JSON.stringify(got));
+}
 console.log(failures.length ? "\n失敗: " + failures.length : "\nすべて OK");
 process.exit(failures.length ? 1 : 0);

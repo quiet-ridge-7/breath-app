@@ -1,6 +1,6 @@
 // 「まとめの呼吸数」: 測った位置・方法ごとの周波数のスペクトルを、信頼度で重みをつけて1つにまとめ、いちばん高い山を回数にする。
 // 画面を使わない。★ 重みとしきい値は、すべて仮の値(実際の呼吸と合わせて、調整する)
-import { BR, averageSpectrum, fastPeak, roughPeak } from "./breath.mjs";
+import { BR, averageSpectrum, fastPeak, roughPeak, tilt } from "./breath.mjs";
 
 export const MERGE = {
   refWeight: 0.5,     // 「参考」(除かずに計算した波など)の重み。1 = 同じ
@@ -46,9 +46,9 @@ export function mergeRates(items, opt = BR, cfg = MERGE) {
     const sure = names.length >= cfg.minAgree;
     return { rate: Math.round(opt.hi * 60), fast: true, peak: fast.bpm, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum: fast.spectrum };
   }
-  const spectrum = averageSpectrum(list, opt), rate = roughPeak(spectrum, opt);
+  const spectrum = tilt(averageSpectrum(list, opt)), rate = roughPeak(spectrum, opt);   // 回数の選び方は、各結果と同じ(tilt)
   if (rate === null) return none;
-  const mine = (it) => roughPeak(it.sp, opt), near = (it) => { const v = mine(it); return !it.avg.fast && v !== null && Math.abs(v - rate) <= cfg.agreeBand; };
+  const mine = (it) => roughPeak(tilt(it.sp), opt), near = (it) => { const v = mine(it); return !it.avg.fast && v !== null && Math.abs(v - rate) <= cfg.agreeBand; };
   const names = list.filter(near).map((it) => it.name), others = list.filter((it) => !near(it)).map((it) => it.name);
   const sure = list.some((it) => it.avg.ok && !it.avg.reference) && names.length >= cfg.minAgree;
   return { rate, level: sure ? "ok" : "ref", used: list.length, agree: names.length, names, others, spectrum };
