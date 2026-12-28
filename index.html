@@ -9,18 +9,22 @@
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#10141b">
+  <meta name="theme-color" content="#0b1622">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="呼吸数の測定">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="details-off">
-  <div id="merged" aria-live="polite">
+  <div id="merged">
     <p class="mergedName">呼吸数</p>
-    <p class="mergedMain"><b id="mergedRate">—</b> <span id="mergedUnit"></span></p>
+    <div id="ring">
+      <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="halo" cx="100" cy="100" r="76"></circle><circle class="track" cx="100" cy="100" r="92"></circle><circle id="ringProgress" cx="100" cy="100" r="92" transform="rotate(-90 100 100)"></circle></svg>
+      <p class="mergedMain"><b id="mergedRate" aria-live="polite">—</b><span id="mergedUnit"></span></p>
+    </div>
     <p id="mergedNote">測定すると、ここに出ます</p>
-    <canvas id="mergedSpec" width="600" height="220" hidden></canvas>
+    <canvas id="liveWave" width="600" height="110" hidden role="img" aria-label="測定中の動きの波形"></canvas>
+    <canvas id="mergedSpec" width="600" height="180" hidden></canvas>
     <p id="mergedLegend" hidden><span class="key band"></span><span id="mergedBand">±2.4回/分の幅</span></p>
   </div>
   <header>

@@ -331,6 +331,14 @@ try {
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる(準備の後)", 8000);
   await startM(); await sleep(1500);
   const during = await st();
+  await sleep(1500);
+  const live = await ev(`(() => { const c = document.getElementById("liveWave"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let teal = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 70) < 30 && d[i + 1] > 180) teal++; return { shown: getComputedStyle(c).display !== "none", teal, unit: document.getElementById("mergedUnit").textContent, offset: parseFloat(document.getElementById("ringProgress").style.strokeDashoffset) }; })()`);
+  if (process.env.SHOT) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await ev(`window.scrollTo(0, 0)`); await sleep(400);
+    fs.writeFileSync(path.join(process.env.SHOT, "measuring_phone.png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  check("MG8 測定中は、波形が流れて、円が進み、残り秒が出る", live.shown && live.teal > 200 && /^残り \d+ 秒$/.test(live.unit) && live.offset < 578 && live.offset > 0, JSON.stringify(live));
   check("M2 開始すると、2つの枠の点が選ばれて、測定中になる", during.measuring && during.measure.neck.count >= 5 && during.measure.notch.count >= 5 && during.measure.neck.samples > 20 && /測定中 残り/.test(await text("#guide")), JSON.stringify(during.measure));
   {
     const c1 = (await st()).collarAt; await sleep(1500); const c2 = (await st()).collarAt;
@@ -349,12 +357,14 @@ try {
   check("M6 首と胸骨上窩の両方で、15 ± 1 回/分", r.last.neck.ok && r.last.notch.ok && Math.abs(r.last.neck.bpm - 15) <= 1 && Math.abs(r.last.notch.bpm - 15) <= 1, JSON.stringify(r.last));
   check("M7 結果と使った点の数が、右の欄に出る", /^1[456]\.\d\(判定\)$/.test(await text("#brNeck")) && /^1[456]\.\d\(判定\)$/.test(await text("#brNotch")) && /使った点 \d+ 個/.test(await text("#brNotchNote")) && /測定が終わりました/.test(await text("#measureNote")), (await text("#brNeck")) + " " + (await text("#brNotch")));
   const mg = await merged(), sum = r.merge;
-  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠。説明の文はない)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && mg.note === "" && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
+  check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠。説明の文はない)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok beat" && mg.size >= 44 && mg.note === "" && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
   await click("details"); await sleep(200);
   check("MG4 「計算結果を隠す」でも、まとめの呼吸数は残る", (await merged()).shown && (await merged()).rate === mg.rate);
-  const curve = () => ev(`(() => { const c = document.getElementById("mergedSpec"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) white++; } const r = c.getBoundingClientRect(); return { hidden: c.hidden, shown: getComputedStyle(c).display !== "none", white, fits: r.right <= innerWidth + 1, legend: getComputedStyle(document.getElementById("mergedLegend")).display !== "none" }; })()`);
+  const curve = () => ev(`(() => { const c = document.getElementById("mergedSpec"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let teal = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (Math.abs(d[i] - 70) < 30 && d[i + 1] > 180 && Math.abs(d[i + 2] - 196) < 30) teal++; } const r = c.getBoundingClientRect(); return { hidden: c.hidden, shown: getComputedStyle(c).display !== "none", teal, fits: r.right <= innerWidth + 1, legend: getComputedStyle(document.getElementById("mergedLegend")).display !== "none" }; })()`);
   const cv = await curve();
-  check("MG6 まとめの回数の下に、太い曲線と、帯の説明が出る。計算結果を隠していても出る", !cv.hidden && cv.shown && cv.legend && cv.white > 300 && cv.fits, JSON.stringify(cv));
+  const beat = await ev(`(() => { const b = document.getElementById("merged"); return { wave: getComputedStyle(document.getElementById("liveWave")).display, name: getComputedStyle(b.querySelector(".halo")).animationName, sec: parseFloat(getComputedStyle(b.querySelector(".halo")).animationDuration), offset: parseFloat(document.getElementById("ringProgress").style.strokeDashoffset) }; })()`);
+  check("MG9 結果が出ると、流れる波形は消えて、円が一周し、回数の速さでふくらむ", beat.wave === "none" && beat.name === "breathe" && Math.abs(beat.sec - 60 / Number(mg.rate)) < 0.05 && beat.offset === 0, JSON.stringify(beat));
+  check("MG6 まとめの回数の下に、太い曲線と、帯の説明が出る。計算結果を隠していても出る", !cv.hidden && cv.shown && cv.legend && cv.teal > 300 && cv.fits, JSON.stringify(cv));
   if (process.env.SHOT) for (const [name, width, height, mobile] of [["merged_pc", 1200, 900, false], ["merged_phone", 390, 844, true]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await ev(`scrollTo(0, 0); true`); await sleep(500);
     fs.writeFileSync(path.join(process.env.SHOT, name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));

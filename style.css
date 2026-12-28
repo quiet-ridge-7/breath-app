@@ -1,22 +1,36 @@
-:root { color-scheme: dark; --bg: #10141b; --panel: #1a212c; --line: #2c3746; --text: #e8edf4; --sub: #9aa8ba; --blue: #4da3ff; --strong: #3ddc84; --mid: #ffd54f; --weak: #e57cff; --lost: #ff5252; }
+:root { color-scheme: dark; --bg: #0b1622; --panel: #17293b; --line: #24405a; --text: #eef6f8; --sub: #8fb0c4; --accent: #46d6c4; --blue: #4da3ff; --strong: #3ddc84; --mid: #ffd54f; --weak: #e57cff; --lost: #ff5252; }
 * { box-sizing: border-box; }
 body { margin: 0; padding: 0 16px 24px; background: var(--bg); color: var(--text); font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif; line-height: 1.6; }
 header, main, footer { max-width: 1180px; margin: 0 auto; }
-h1 { font-size: 20px; margin: 14px 0 0; }
+h1 { font-size: 16px; margin: 12px 0 0; }
+header .note { font-size: 12px; margin: 0 0 8px; }
 /* まとめの呼吸数(画面の一番上)。緑 = 結果がそろった、黄 = 参考 */
-#merged { max-width: 1180px; margin: 10px auto 0; padding: 8px 12px; text-align: center; background: var(--panel); border: 3px solid var(--line); border-radius: 12px; }
-#merged.ok { border-color: var(--strong); }
+#merged { max-width: 640px; margin: 10px auto 0; padding: 8px 12px 10px; text-align: center; background: var(--panel); border: 2px solid var(--line); border-radius: 20px; }
+#merged.ok { border-color: var(--accent); }
 #merged.ref { border-color: var(--mid); }
 #merged p { margin: 0; }
 .mergedName { font-size: 14px; color: var(--sub); }
-.mergedMain { line-height: 1.15; font-size: 20px; }
-#mergedRate { font-size: 72px; }
-#merged.word #mergedRate { font-size: 40px; }
-#mergedSpec { display: block; width: 100%; max-width: 600px; height: auto; margin: 6px auto 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+/* 回数を囲む円。測定中は経った時間、結果が出たら回数の速さでふくらむ */
+#ring { position: relative; width: 190px; height: 190px; margin: 4px auto; }
+#ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#ring .halo { fill: rgba(70, 214, 196, 0.14); transform-origin: 100px 100px; }
+#ring .track { fill: none; stroke: var(--line); stroke-width: 9; }
+#ringProgress { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 578; stroke-dashoffset: 578; transition: stroke-dashoffset 1s linear; }
+#merged.ref #ringProgress { stroke: var(--mid); }
+#merged.ref .halo { fill: rgba(255, 213, 79, 0.14); }
+@keyframes breathe { 0%, 100% { transform: scale(0.8); } 50% { transform: scale(1.1); } }
+#merged.beat .halo { animation: breathe var(--beat, 4s) ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { #merged.beat .halo { animation: none; } #ringProgress { transition: none; } }
+.mergedMain { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; font-size: 14px; }
+#mergedRate { font-size: 56px; }
+/* 数値がない間は、円を小さくして、映像(首の位置合わせ)を下げない */
+#merged.word #ring, #merged:not([class]) #ring { width: 130px; height: 130px; }
+#merged.word #mergedRate, #merged:not([class]) #mergedRate { font-size: 20px; }
+#mergedSpec, #liveWave { display: block; width: 100%; max-width: 600px; height: auto; margin: 6px auto 0; background: var(--bg); border-radius: 12px; }
 #merged #mergedLegend { font-size: 12px; color: var(--sub); }
-#mergedSpec[hidden], #merged #mergedLegend[hidden] { display: none; }
+#mergedSpec[hidden], #liveWave[hidden], #merged #mergedLegend[hidden] { display: none; }
 #mergedLegend .key { display: inline-block; width: 16px; height: 10px; margin-right: 4px; vertical-align: middle; }
-#mergedLegend .key.band { background: rgba(105, 219, 124, 0.45); }
+#mergedLegend .key.band { background: rgba(70, 214, 196, 0.45); }
 #mergedNote { font-size: 13px; color: var(--sub); }
 .note, .tips, footer { color: var(--sub); font-size: 13px; }
 .note { margin: 4px 0 10px; }
@@ -24,7 +38,7 @@ h1 { font-size: 20px; margin: 14px 0 0; }
 #cameraSwap[hidden] { display: none; }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 16px; }
 main > section { min-width: 0; }
-#stage { position: relative; width: 100%; background: #000; border-radius: 8px; overflow: hidden; }
+#stage { position: relative; width: 100%; background: #000; border-radius: 16px; overflow: hidden; }
 #video { display: block; width: 100%; height: auto; transform: scaleX(-1); }
 #overlay { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: scaleX(-1); }
 /* 映像は、<video> ではなく、画面の板(canvas #view)に描いて見せる(スマホで、<video> の絵だけが小さく出る不具合の対策)。<video> は、見えない小さな箱にして、裏で動かす(display:none は、止まる恐れがあるため使わない)。?view=video で今までの見せ方 */
@@ -34,6 +48,7 @@ main > section { min-width: 0; }
 #breath[hidden] { display: none; }
 #cardsButton { margin-bottom: 8px; }
 #details, #openPlaces, #cardsButton { display: inline-block; width: auto; margin: 6px 6px 0 0; padding: 6px 12px; font-size: 14px; font-weight: normal; color: var(--text); background: var(--panel); border: 1px solid var(--line); }
+#cancel { color: var(--text); background: var(--panel); border: 1px solid var(--line); }
 /* 「計算結果を隠す」: 波形・スペクトル・比較の表・点の数・肌の割合・凡例・つまみ・注意書き。映像の上の枠・点・線は、app.js が描かない */
 body.details-off .detail { display: none !important; }
 /* 選ばない位置の欄を隠す */
@@ -47,10 +62,10 @@ body.neck-off .neckopt, body.notch-off .notchopt, body.box-off .boxopt, body.shr
 .placeGroup input { width: 22px; height: 22px; }
 #resetPlaces { margin-top: 8px; font-size: 14px; font-weight: normal; background: transparent; border-color: var(--line); }
 #status { margin: 6px 0; font-size: 13px; color: var(--sub); }
-#guide { margin: 0 0 12px; padding: 12px; min-height: 76px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 18px; font-weight: bold; }
-button { display: block; width: 100%; font: inherit; font-size: 18px; font-weight: bold; color: var(--text); background: #1d5fa8; border: 1px solid var(--blue); border-radius: 8px; padding: 12px; cursor: pointer; }
+#guide { margin: 0 0 12px; padding: 12px; min-height: 76px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; font-size: 18px; font-weight: bold; }
+button { display: block; width: 100%; font: inherit; font-size: 18px; font-weight: bold; color: #062a2a; background: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 12px; cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
-.panel { margin-top: 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.panel { margin-top: 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
 #counts { margin: 0 0 6px; font-weight: bold; white-space: pre-line; }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 13px; }
 .legend span { display: inline-block; width: 14px; margin-right: 6px; text-align: center; }
@@ -77,7 +92,7 @@ h2.wave.notch { color: #ffab40; }
 h2.wave.shoulder { color: #b2ff59; }
 h2.wave.bridge { color: #80cbc4; }
 #waveBridge, #projBridge, #waveNeck, #waveNotch, #projNeck, #projNotch, #shRight, #shLeft, #projRight, #projLeft { display: block; width: 100%; height: 130px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.card { padding: 4px; text-align: center; background: var(--panel); border: 2px solid var(--blue); border-radius: 8px; }
+.card { padding: 6px; text-align: center; background: var(--panel); border: 1px solid var(--blue); border-radius: 16px; }
 .card.notch { border-color: #ffab40; }
 .card.bridge { grid-column: 1 / -1; border-color: #80cbc4; }
 .card.shoulder { border-color: #b2ff59; }

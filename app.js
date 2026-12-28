@@ -18,7 +18,7 @@ import { createProjection } from "./projection.mjs";
 import { MERGE, collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-30";
+export const VERSION = "M2-31";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -532,17 +532,53 @@ function showCompare() {
 
 // まとめの呼吸数(画面の一番上)。測った位置と方法の結果を、1つの数字にする(merge.mjs)
 function showMerged() {
-  const busy = state.measure ? "測定中" : state.prep ? "準備中" : "", m = busy ? null : state.last?.merge, number = !!m && m.rate !== null;
+  const meas = state.measure, busy = meas ? "測定中" : state.prep ? "準備中" : "", m = busy ? null : state.last?.merge, number = !!m && m.rate !== null;
   const t = busy ? { main: busy, note: "" } : state.last ? mergeText(m) : { main: "—", note: "測定すると、ここに出ます" };
   setText("mergedRate", number ? m.rate.toFixed(m.fast ? 0 : 1) : t.main);
-  setText("mergedUnit", number ? "回/分" + (m.fast ? "以上" : "") + (m.level === "ok" ? "" : "(参考)") : "");
+  setText("mergedUnit", number ? "回/分" + (m.fast ? "以上" : "") + (m.level === "ok" ? "" : "(参考)") : meas ? (meas.computing ? "計算中" : "残り " + (meas.remain ?? REC_SEC) + " 秒") : "");
   setText("mergedNote", t.note);
-  $("merged").className = number ? m.level : "word";
+  const merged = $("merged");
+  merged.className = number ? m.level + " beat" : "word";
+  // 円: 測定中は経った時間。結果が出たら一周して、その回数の速さでふくらむ
+  const done = meas ? (meas.computing ? 1 : (REC_SEC - (meas.remain ?? REC_SEC)) / REC_SEC) : number ? 1 : 0;
+  $("ringProgress").style.strokeDashoffset = (RING * (1 - done)).toFixed(1);
+  if (number) merged.style.setProperty("--beat", (60 / m.rate).toFixed(2) + "s");
+  $("liveWave").hidden = !meas;
   $("mergedSpec").hidden = $("mergedLegend").hidden = !number;
   if (number) {
     drawMerged(m);
     setText("mergedBand", m.fast ? m.rate + "回/分より速い範囲" : "±" + MERGE.agreeBand + "回/分の幅");
   }
+}
+
+// 測定中の流れる波形。追っている点の上下の動きを、そのまま流す(回数の計算には使わない)
+const RING = 578;                                       // 円のまわりの長さ(半径 92)
+const LIVE = { sec: 10, half: 2, floor: 0.15 };          // 見せる秒数、ならす前後のコマ数、振れの下限(画素。小さいざらつきを大きく見せない)
+function pushLive(m, t) {
+  const from = { notch: m.boxes.notch, neck: m.boxes.neck, right: m.shoulders.right, left: m.shoulders.left, bridge: m.extras.bridge };
+  m.liveFrom ||= Object.keys(from).find((k) => from[k]?.samples.length);   // 最初に決めた所を、最後まで使う
+  const s = from[m.liveFrom]?.samples.at(-1), ys = s?.y.filter((_, i) => s.ok[i]);
+  if (!ys?.length) return;
+  m.live ||= [];
+  m.live.push({ t: s.t, v: -ys.reduce((sum, v) => sum + v, 0) / ys.length });   // 画像の y は下向きなので、上を正にする
+  while (m.live[0].t < t - LIVE.sec) m.live.shift();
+  drawLive(m.live, t);
+}
+function drawLive(list, now) {
+  const c = $("liveWave"), g = c.getContext("2d"), W = c.width, H = c.height, n = list.length;
+  g.clearRect(0, 0, W, H);
+  if (n < 3) return;
+  // ゆっくりした傾き(直線)を除いて、少しならす
+  const mt = list.reduce((s, p) => s + p.t, 0) / n, mv = list.reduce((s, p) => s + p.v, 0) / n;
+  const slope = list.reduce((s, p) => s + (p.t - mt) * (p.v - mv), 0) / (list.reduce((s, p) => s + (p.t - mt) ** 2, 0) || 1);
+  const flat = list.map((p) => p.v - mv - slope * (p.t - mt));
+  const smooth = flat.map((_, i) => { const part = flat.slice(Math.max(0, i - LIVE.half), i + LIVE.half + 1); return part.reduce((s, v) => s + v, 0) / part.length; });
+  const amp = Math.max(LIVE.floor, ...smooth.map(Math.abs));
+  const points = list.map((p, i) => ({ x: W - 12 - ((now - p.t) / LIVE.sec) * (W - 12), y: H / 2 - (smooth[i] / amp) * (H / 2 - 10) }));
+  const path = () => { g.beginPath(); points.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); };
+  path(); g.lineTo(points[n - 1].x, H); g.lineTo(points[0].x, H); g.closePath(); g.fillStyle = "rgba(70, 214, 196, 0.14)"; g.fill();
+  path(); g.strokeStyle = "#46d6c4"; g.lineWidth = 3.5; g.stroke();
+  g.fillStyle = "#eef6f8"; g.beginPath(); g.arc(points[n - 1].x, points[n - 1].y, 6, 0, 2 * Math.PI); g.fill();
 }
 
 // まとめの回数の曲線。線 = 重みをつけて平均したスペクトル、帯 = 同じとみなす幅
@@ -555,12 +591,14 @@ function drawMerged(m) {
   const line = (pts, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); pts.forEach((p, i) => { const x = px(p.bpm), y = base - Math.min(1.05, p.p / top) * (base - top0); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); };
   g.clearRect(0, 0, W, H);
   const band = m.fast ? [m.rate, to] : [m.rate - MERGE.agreeBand, m.rate + MERGE.agreeBand];
-  g.fillStyle = "rgba(105, 219, 124, 0.22)"; g.fillRect(px(band[0]), top0, px(band[1]) - px(band[0]), base - top0);
-  g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "20px sans-serif"; g.lineWidth = 1;
+  g.fillStyle = "rgba(70, 214, 196, 0.2)"; g.fillRect(px(band[0]), top0, px(band[1]) - px(band[0]), base - top0);
+  g.strokeStyle = "#24405a"; g.fillStyle = "#8fb0c4"; g.font = "20px sans-serif"; g.lineWidth = 1;
   for (let b = 10; b <= hi * 60; b += 10) { g.beginPath(); g.moveTo(px(b), top0); g.lineTo(px(b), base); g.stroke(); g.fillText(b + "回", px(b) - 16, H - 7); }
-  line(main, "#ffffff", 4);
+  g.beginPath(); main.forEach((p, i) => { const x = px(p.bpm), y = base - Math.min(1.05, p.p / top) * (base - top0); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+  g.lineTo(px(main.at(-1).bpm), base); g.lineTo(px(main[0].bpm), base); g.closePath(); g.fillStyle = "rgba(70, 214, 196, 0.14)"; g.fill();
+  line(main, "#46d6c4", 4);
   const text = "▼ " + (m.fast ? m.rate + "回以上" : m.rate.toFixed(1) + "回/分");
-  g.fillStyle = "#ffffff"; g.font = "bold 22px sans-serif"; g.fillText(text, Math.max(2, Math.min(W - g.measureText(text).width - 4, px(m.fast ? m.peak : m.rate) - 8)), 22);
+  g.fillStyle = "#eef6f8"; g.font = "bold 22px sans-serif"; g.fillText(text, Math.max(2, Math.min(W - g.measureText(text).width - 4, px(m.fast ? m.peak : m.rate) - 8)), 22);
 }
 
 function showBreath() {
@@ -721,6 +759,7 @@ function measureFrame(now) {
     const r = n.tracker.update(gray);
     n.samples.push({ t, ...r, moved: r.moved || away, away, shift });
   }
+  pushLive(m, t);
   if (t >= REC_SEC) { m.computing = true; m.remain = 0; finishMeasure(m); return; }
   // 途中の波形は、点の動きと、オンにしたオプションの方法だけ。1秒ごとに、順番に計算する(ほかの方法は重いので、終わりに1回だけ)
   if (t >= MEASURE.liveAfter && now - m.shownAt >= 1000) {
