@@ -329,7 +329,15 @@ try {
   await click("cancel"); await sleep(1500);
   check("R2 準備中に中止すると、測り始めない", !(await st()).preparing && !(await st()).measuring && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("slider").disabled && !document.getElementById("measure").hidden`));
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる(準備の後)", 8000);
-  await startM(); await sleep(1500);
+  // 下までスクロールしてから測り始めると、一番上に戻る(スマホの幅)
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  await click("measure");
+  const down = await ev(`scrollTo(0, document.body.scrollHeight); scrollY`);
+  await waitFor(`window.__breath2().measuring`, "準備の後の開始", 8000);
+  await sleep(1500);
+  const top = await ev(`(() => { const r = document.getElementById("merged").getBoundingClientRect(); return { y: scrollY, shown: r.top >= -1 && r.bottom <= innerHeight }; })()`);
+  check("MG10 測定が始まると、画面の一番上(呼吸数の欄)が出る", down > 100 && top.y < 2 && top.shown, JSON.stringify({ down, ...top }));
+  await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   const during = await st();
   await sleep(1500);
   const live = await ev(`(() => { const c = document.getElementById("liveWave"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let teal = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - 70) < 30 && d[i + 1] > 180) teal++; return { shown: getComputedStyle(c).display !== "none", teal, unit: document.getElementById("mergedUnit").textContent, offset: parseFloat(document.getElementById("ringProgress").style.strokeDashoffset) }; })()`);
