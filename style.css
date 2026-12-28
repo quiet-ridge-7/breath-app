@@ -72,7 +72,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
 #measureNote { min-height: 1.4em; }
 #cancel { background: var(--panel); }
-#pause { margin-top: 4px; }
 h2.wave { margin: 10px 0 4px; font-size: 14px; color: var(--blue); }
 h2.wave.notch { color: #ffab40; }
 h2.wave.shoulder { color: #b2ff59; }

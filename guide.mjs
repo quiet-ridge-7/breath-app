@@ -123,8 +123,7 @@ export function stepLock(prev, areas, now, opt = LOCK) {
 
 // 案内の文(いちばん大事なものを1つ)。regions: [{ key, area, box, counts }]
 // faceOnly: 首と胸骨上窩の枠を使わない時(肩や顔だけで測る時)
-export function guideText({ modelReady, hasFace, regions, paused, locked = false, faceOnly = false }) {
-  if (paused) return "止めています。「再開」で、続けます";
+export function guideText({ modelReady, hasFace, regions, locked = false, faceOnly = false }) {
   if (!modelReady) return "顔の部品を準備しています";
   if (locked && faceOnly) return "位置を固定しました。大きく動くと、解除します";
   if (locked) return "枠を固定しました。大きく動くと、解除します";

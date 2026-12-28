@@ -18,7 +18,7 @@ import { createProjection } from "./projection.mjs";
 import { MERGE, collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-28";
+export const VERSION = "M2-29";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -63,7 +63,7 @@ async function startCamera() {
     try { stream = await navigator.mediaDevices.getUserMedia({ video: WIDE_CAMERA ? WIDE_VIDEO : OLD_VIDEO, audio: false }); }
     catch (e) { if (e.name !== "OverconstrainedError") throw e; stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
     video.srcObject = stream;
-    stream.getVideoTracks()[0]?.addEventListener("ended", () => { cancelMeasure("カメラが止まったので、中止しました"); state.camera = "カメラが止まりました。ページを読み込み直してください"; $("pause").disabled = true; showStatus(); });
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => { cancelMeasure("カメラが止まったので、中止しました"); state.camera = "カメラが止まりました。ページを読み込み直してください"; showStatus(); });
     video.play().catch(() => {});
     if (WIDE_CAMERA) widestZoom(stream.getVideoTracks()[0]).then((zoom) => { state.zoom = zoom; showCamera(); }).catch(console.warn);
   } catch (e) { cameraError(e); } finally { clearTimeout(slow); }
@@ -207,7 +207,6 @@ function ensureSize() {
     cancelMeasure("映像の大きさが変わったので、中止しました");
     overlay.width = w; overlay.height = h; state.areas = {}; state.sels = {}; state.lock = newLock(); state.bands = {};
     state.camera = "カメラが映っています(" + w + " × " + h + ")"; showStatus(); showCamera();
-    $("pause").disabled = false;
   }
   return true;
 }
@@ -377,8 +376,8 @@ function render() {
   else if (m?.computing) setText("guide", "測定が終わりました。計算しています");
   else if (m) setText("guide", "測定中 残り " +(m.remain ?? REC_SEC) + " 秒" + (m.away ? "\n大きく動いたか、顔が見えません" : "\n話さず、動かないでください"));
   else if (video.srcObject) {
-    const hint = !state.lock.locked && !state.paused && !state.wide && usesBody(state.use) && state.face ? headHint(state.face, overlay.width, overlay.height) : null;
-    setText("guide", !state.wide && !anyPlace(state.use) ? "「測る位置を選ぶ」で、1つ以上選んでください" : guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, paused: state.paused, locked: state.lock.locked, faceOnly: !state.wide && !activeKeys().length }) + (hint ? "\n" + hint : ""));
+    const hint = !state.lock.locked && !state.wide && usesBody(state.use) && state.face ? headHint(state.face, overlay.width, overlay.height) : null;
+    setText("guide", !state.wide && !anyPlace(state.use) ? "「測る位置を選ぶ」で、1つ以上選んでください" : guideText({ modelReady: !!state.model, hasFace: !!state.face, regions, locked: state.lock.locked, faceOnly: !state.wide && !activeKeys().length }) + (hint ? "\n" + hint : ""));
   }
 }
 
@@ -393,8 +392,8 @@ function showSkin() {
 }
 
 // ---- 呼吸の測定(M1) ----
-const canMeasure = () => !state.measure && !state.prep && state.lock.locked && !state.paused && !state.wide && anyPlace(state.use);
-const enableControls = () => { $("slider").disabled = false; $("wide").disabled = false; $("pause").disabled = false; };
+const canMeasure = () => !state.measure && !state.prep && state.lock.locked && !state.wide && anyPlace(state.use);
+const enableControls = () => { $("slider").disabled = false; $("wide").disabled = false; };
 const clearWaves = () => {
   for (const kind of EXTRA_KINDS) { showExtra(kind, null); showProj(kind, null); drawSpectrum(kind); }
   for (const side of Object.keys(SIDES)) { showShoulder(side, null); showProj(side, null); drawSpectrum(side); }
@@ -590,7 +589,7 @@ function showBreath() {
   const busy = !!(state.measure || state.prep);
   $("openPlaces").disabled = $("placeSet").disabled = busy;
   $("measure").hidden = busy; $("cancel").hidden = !busy;
-  for (const id of ["pause", "slider", "wide"]) if (busy) $(id).disabled = true;
+  for (const id of ["slider", "wide"]) if (busy) $(id).disabled = true;
 }
 
 // 手ぶれの補正(試作)。補正なしの追跡はそのままにして、補正ありを、別に追う。boxOpt: 枠ごとの、追跡の設定
@@ -815,7 +814,7 @@ viewWatch();
 
 function onFrame(now) {
   schedule();
-  if (state.paused || video.readyState < 2 || !ensureSize()) return;
+  if (video.readyState < 2 || !ensureSize()) return;
   if (state.model && now - state.detectAt >= DETECT_MS) detect(now);
   if (state.prep && performance.now() >= state.prep.end) endPrepare();
   if (state.measure) {
@@ -855,17 +854,6 @@ $("details").addEventListener("click", () => {
   document.body.classList.toggle("details-off", state.hideDetails);
   $("details").textContent = state.hideDetails ? "計算結果を見る" : "計算結果を隠す";
   $("details").setAttribute("aria-pressed", String(state.hideDetails));
-  render();
-});
-$("pause").addEventListener("click", () => {
-  state.paused = !state.paused;
-  $("pause").textContent = state.paused ? "再開" : "止める";
-  if (state.paused) video.pause();
-  else {
-    if (!state.lock.locked) { state.lock = newLock(); for (const s of Object.values(state.sels)) s.at = -Infinity; }   // 止めていた時間は、数えない
-    else state.lock = { ...state.lock, awaySince: null };
-    video.play().catch(() => {});
-  }
   render();
 });
 const showThreshold = () => { $("threshold").textContent = "強さの下限: " + state.minScore.toFixed(2) + "(最初は " + DEFAULT_MIN_SCORE.toFixed(2) + ")"; };
@@ -912,7 +900,7 @@ const extraNow = (kind) => { const n = state.measure?.extras[kind]; return n ? {
 const extraLast = (kind) => { const n = state.last?.extras[kind], r = n?.result; return n ? { count: n.count, refs: n.refs, ok: r?.ok ?? false, bpm: r?.bpm ?? null, rough: r?.rough ?? null, reason: r?.reason ?? null, avgOk: r?.avg?.ok ?? false, amp: r?.quality.amp ?? null } : null; };
 
 window.__breath2 = () => ({
-  model: !!state.model, wide: state.wide, paused: state.paused, minScore: state.minScore, locked: state.lock.locked,
+  model: !!state.model, wide: state.wide, minScore: state.minScore, locked: state.lock.locked,
   measuring: !!state.measure, collarAt: state.collarAt, hideDetails: state.hideDetails,
   preparing: !!state.prep,
   merge: state.last?.merge && { rate: state.last.merge.rate, level: state.last.merge.level, used: state.last.merge.used, agree: state.last.merge.agree },

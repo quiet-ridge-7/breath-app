@@ -42,8 +42,8 @@ check("G13 つまみ: 左端 = 5、右端 = 0.1、右ほど下がる。逆の計
 {
   const a = area({ top: 100, h: 220 }), box = { x: 0, y: 0, w: 50, h: 50 };
   const r = (key, o = {}) => ({ key, area: a, box, counts: { total: 20 }, ...o });
-  const g = (o) => guideText({ modelReady: true, hasFace: true, regions: [r("neck"), r("notch")], paused: false, ...o });
-  check("G14 案内の文: 準備中、顔なし、停止中、そろった", /準備/.test(g({ modelReady: false })) && /顔が見つかりません/.test(g({ hasFace: false })) && /止めています/.test(g({ paused: true })) && /2つの枠を表示しています/.test(g({})) && /固定しました/.test(g({ locked: true })) && /固定しました/.test(g({ locked: true, hasFace: false })) && /止めています/.test(g({ locked: true, paused: true })));
+  const g = (o) => guideText({ modelReady: true, hasFace: true, regions: [r("neck"), r("notch")], ...o });
+  check("G14 案内の文: 準備中、顔なし、そろった", /準備/.test(g({ modelReady: false })) && /顔が見つかりません/.test(g({ hasFace: false })) && /2つの枠を表示しています/.test(g({})) && /固定しました/.test(g({ locked: true })) && /固定しました/.test(g({ locked: true, hasFace: false })));
   check("G15 案内の文は、どの枠の問題かを言う(画面の外、小さすぎる、点が少ない)", /胸骨上窩の枠が画面の外/.test(g({ regions: [r("neck"), r("notch", { area: { ...a, visible: 0.5 } })] })) && /胸骨上窩の枠が小さすぎ/.test(g({ regions: [r("neck"), r("notch", { box: null })] })) && /首の枠の点が少ない/.test(g({ regions: [r("neck", { counts: { total: 3 } }), r("notch")] })) && /首のあたりに、点が 20 個/.test(g({ regions: [r("wide")] })));
 }
 for (const h of [160, 250, 330]) {

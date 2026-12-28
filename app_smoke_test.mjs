@@ -198,20 +198,16 @@ try {
   await sleep(3500);
   check("B9 3秒ごとの選び直しの後も、点が出続ける", await ev(ready));
 
-  await ev(`document.getElementById("pause").click(); true`);
-  const p1 = await st();
-  await setFace({ cx: 450, top: 40, h: 160, w: 120 });
-  await sleep(700);
-  const p2 = await st();
-  check("B10 「止める」で、映像、枠、点が止まる", p1.paused && (await ev(`document.getElementById("video").paused`)) && JSON.stringify(p1.regions) === JSON.stringify(p2.regions) && /止めています/.test(await text("#guide")) && (await text("#pause")) === "再開");
   const toggle = (v) => ev(`(() => { const c = document.getElementById("wide"); c.checked = ${v}; c.dispatchEvent(new Event("change")); return window.__breath2(); })()`);
   const w = await toggle(true);
-  check("B11 「首のあたり全体」に切り替えると、S1 の広い範囲(幅 132、高さ 176)と点が出る(止めている時も)", w.wide && !w.regions.neck && Math.abs(w.regions.wide.area.w - 132) < 1 && Math.abs(w.regions.wide.area.h - 176) < 1 && w.regions.wide.points.length > 20 && /首のあたり全体: \d+ 個/.test(await text("#counts")), JSON.stringify(Object.keys(w.regions)));
-  const back = await toggle(false);
-  check("B12 元に戻すと、2つの枠になる", !back.regions.wide && back.regions.neck.points.length > 5 && back.regions.notch.points.length > 5);
-  await ev(`document.getElementById("pause").click(); true`);
-  await waitFor(`(() => { const s = window.__breath2(), r = s.regions; return !s.paused && r.notch && ["neck", "notch"].every((k) => Math.abs(r[k].area.x + r[k].area.w / 2 - 450) < 2 && r[k].box && Math.abs(r[k].box.x - r[k].area.x) < 6); })()`, "再開して追従");
-  check("B13 「再開」で動き出し、2つの枠と点が顔に追従する", (await text("#pause")) === "止める");
+  check("B11 「首のあたり全体」に切り替えると、S1 の広い範囲(幅 132、高さ 176)と点が出る", w.wide && !w.regions.neck && Math.abs(w.regions.wide.area.w - 132) < 1 && Math.abs(w.regions.wide.area.h - 176) < 1 && w.regions.wide.points.length > 20 && /首のあたり全体: \d+ 個/.test(await text("#counts")), JSON.stringify(Object.keys(w.regions)));
+  await toggle(false);
+  await waitFor(`(() => { const r = window.__breath2().regions; return !r.wide && r.neck?.points.length > 5 && r.notch?.points.length > 5; })()`, "2つの枠に戻る", 8000).catch(() => {});
+  const back = await st();
+  check("B12 元に戻すと、2つの枠になる", !back.regions.wide && back.regions.neck?.points.length > 5 && back.regions.notch?.points.length > 5, JSON.stringify(Object.keys(back.regions)));
+  await setFace({ cx: 450, top: 40, h: 160, w: 120 });
+  await waitFor(`(() => { const r = window.__breath2().regions; return r.notch && ["neck", "notch"].every((k) => Math.abs(r[k].area.x + r[k].area.w / 2 - 450) < 2 && r[k].box && Math.abs(r[k].box.x - r[k].area.x) < 6); })()`, "追従");
+  check("B10 顔を動かすと、2つの枠と点が追従する。「止める」のボタンはない", await ev(`!document.getElementById("pause")`));
 
   // ---- 枠の固定 ----
   await setFace(null);
@@ -230,8 +226,6 @@ try {
   const k2 = await st();
   check("L3 固定中は、少し動いても、枠は固定した位置のまま", k2.locked && JSON.stringify(k2.regions.neck.area) === JSON.stringify(k1.neck.area) && JSON.stringify(k2.regions.notch.area) === JSON.stringify(k1.notch.area), JSON.stringify([k1.neck.area, k2.regions.neck?.area]));
   check("L4 固定中は、点を選び直さない(3秒をこえても)", k2.regions.neck.selectedAt === k1.neck.selectedAt && k2.regions.notch.selectedAt === k1.notch.selectedAt && k2.regions.neck.points.length > 5);
-  await ev(`document.getElementById("pause").click(); true`); await sleep(500); await ev(`document.getElementById("pause").click(); true`); await sleep(500);
-  check("L5 固定中に「止める」「再開」をしても、固定のまま", (await st()).locked);
   const sl = await slide(100);
   check("L6 固定中につまみを動かすと、固定した枠の中で選び直す", sl.locked && JSON.stringify(sl.regions.neck.area) === JSON.stringify(k1.neck.area) && sl.regions.neck.selectedAt > k1.neck.selectedAt);
   await slide(54);
@@ -331,9 +325,9 @@ try {
   const before = await st();
   await click("measure"); await sleep(200);
   const preparing = await st();
-  check("R1 押すと、まず準備中になる(まだ測らない。「中止」が出て、止める・つまみは使えない)", preparing.preparing && !preparing.measuring && /準備中 あと 1 秒/.test(await text("#guide")) && (await text("#brNeck")) === "準備中" && await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`), JSON.stringify([preparing.preparing, await text("#guide")]));
+  check("R1 押すと、まず準備中になる(まだ測らない。「中止」が出て、つまみは使えない)", preparing.preparing && !preparing.measuring && /準備中 あと 1 秒/.test(await text("#guide")) && (await text("#brNeck")) === "準備中" && await ev(`["slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`), JSON.stringify([preparing.preparing, await text("#guide")]));
   await click("cancel"); await sleep(1500);
-  check("R2 準備中に中止すると、測り始めない", !(await st()).preparing && !(await st()).measuring && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("pause").disabled && !document.getElementById("measure").hidden`));
+  check("R2 準備中に中止すると、測り始めない", !(await st()).preparing && !(await st()).measuring && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("slider").disabled && !document.getElementById("measure").hidden`));
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる(準備の後)", 8000);
   await startM(); await sleep(1500);
   const during = await st();
@@ -344,10 +338,10 @@ try {
   }
   const lineY = (x) => 285 - Math.abs(x - 320) * 0.3;
   check("M3 使う点は、襟の線より上で、枠の中だけ", ["neck", "notch"].every((k) => during.regions[k].points.every((p) => p.y < lineY(p.x) + 3 && p.y >= during.regions[k].box.y - 2 && p.y <= during.regions[k].box.y + during.regions[k].box.h + 2)), JSON.stringify(during.regions.notch.points.map((p) => [Math.round(p.x), Math.round(p.y)])));
-  check("M4 測定中は、止める・つまみ・全体の切り替えが使えず、「中止」が出る", await ev(`["pause","slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`));
+  check("M4 測定中は、つまみ・全体の切り替えが使えず、「中止」が出る", await ev(`["slider","wide"].every((i) => document.getElementById(i).disabled) && document.getElementById("measure").hidden && !document.getElementById("cancel").hidden`));
   check("MG2 測定中は、一番上の欄に「測定中」", (await merged()).rate === "測定中", JSON.stringify(await merged()));
   await click("cancel"); await sleep(300);
-  check("M5 中止すると、結果は出ず、元に戻る", !(await st()).measuring && (await st()).last === null && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("pause").disabled && !document.getElementById("slider").disabled`));
+  check("M5 中止すると、結果は出ず、元に戻る", !(await st()).measuring && (await st()).last === null && /中止しました/.test(await text("#measureNote")) && await ev(`!document.getElementById("slider").disabled`));
   await waitFor(`!document.getElementById("measure").disabled`, "もう一度押せる", 8000);
   await startM();
   await waitFor(`!window.__breath2().measuring`, "測定の終わり", 45000);
@@ -661,13 +655,6 @@ try {
     await sleep(600);
     const t2 = await ev(`({ t: document.getElementById("video").currentTime, n: window.__viewDraws, paused: document.getElementById("video").paused })`);
     check("V4 見えない <video> が、止まらずに動き続けている(時間が動き〔偽のカメラは、約0.33秒で1周〕、板への描き込みも続く)", t2.t !== t1.t && !t2.paused && t2.n - t1.n >= 5, JSON.stringify([t1, t2]));
-    await ev(`document.getElementById("pause").click(); true`);
-    await sleep(500);
-    const p1 = await ev(`window.__viewDraws`); await sleep(500); const p2 = await ev(`window.__viewDraws`);
-    check("V5 「止める」と、板への描き込みも止まる(映像が止まる)", p2 === p1, JSON.stringify([p1, p2]));
-    await ev(`document.getElementById("pause").click(); true`);
-    await sleep(600);
-    check("V6 「再開」で、板への描き込みが、また動く", (await ev(`window.__viewDraws`)) - p2 >= 5);
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await sleep(500);
     const nr = await ev(`(() => { const c = document.getElementById("view").getBoundingClientRect(), o = document.getElementById("overlay").getBoundingClientRect(); return { same: [c.left, c.top, c.width, c.height].map(Math.round).join() === [o.left, o.top, o.width, o.height].map(Math.round).join(), w: Math.round(c.width), h: Math.round(c.height), over: document.documentElement.scrollWidth }; })()`);
@@ -743,7 +730,7 @@ try {
     await sleep(300);
     check("D5 目安に合う顔で、枠が固定されると、案内に目安の文はない", !/点線|カメラを少し下へ|はなれて|近づいて/.test(await text("#guide")), await text("#guide"));
     // 計算結果のオン・オフ(枠が固定された状態で)
-    const hidden = ["#waves", "#compare", "#skin", ".tips"], always = ["#measure", "#guide", "#breath", "#details", "#pause", "#stage"];
+    const hidden = ["#waves", "#compare", "#skin", ".tips"], always = ["#measure", "#guide", "#breath", "#details", "#stage"];
     const on = await alpha();
     check("S1 「見る」を押すと、計算結果が見える(枠・点・線が描かれ、波形・比較の表・点の数・肌の割合・つまみ・注意書きが出る)。ボタンは「計算結果を隠す」", on > 1000 && (await Promise.all(hidden.map(shown))).every(Boolean) && (await shown(".panel.detail")) && (await text("#details")) === "計算結果を隠す" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "false", String(on));
     await ev(`document.getElementById("details").click(); true`);
@@ -751,7 +738,7 @@ try {
     const off = await alpha();
     check("S2 押すと、映像の上の枠・点・線・顔の点が消える(固定中は、頭の位置の目安もない)。ボタンは「計算結果を見る」", off === 0 && (await text("#details")) === "計算結果を見る" && (await ev(`document.getElementById("details").getAttribute("aria-pressed")`)) === "true" && (await st()).hideDetails, String(off));
     check("S3 波形、比較の表、スペクトル、肌の割合、点の数と凡例、つまみ、注意書きが、まとめて隠れる", (await Promise.all(hidden.map(shown))).every((v) => !v) && (await ev(`[...document.querySelectorAll(".panel")].every((p) => getComputedStyle(p).display === "none")`)));
-    check("S4 映像、案内の文、「測定開始」、呼吸数のカード、「止める」は、隠れない。測定開始は、押せる状態のまま(固定中)", (await Promise.all(always.map(shown))).every(Boolean) && !(await ev(`document.getElementById("measure").disabled`)), JSON.stringify(await Promise.all(always.map(shown))));
+    check("S4 映像、案内の文、「測定開始」、呼吸数のカードは、隠れない。測定開始は、押せる状態のまま(固定中)", (await Promise.all(always.map(shown))).every(Boolean) && !(await ev(`document.getElementById("measure").disabled`)), JSON.stringify(await Promise.all(always.map(shown))));
     await sleep(600);
     check("S5 隠している間も、枠の固定と点の追跡は続く(状態が変わらない)", (await st()).locked && (await st()).regions.neck.points.length > 5);
     await ev(`document.getElementById("details").click(); true`);
@@ -852,7 +839,7 @@ try {
   check("M20 測定の前は、比較の表は「—」", (await text("#cNowWave")) === "—" && (await text("#cAvgProj")) === "—" && (await text("#cAvgShProj")) === "—");
   check("M13 測定の前は、「測定していません」", (await text("#waveNeckNote")) === "測定していません" && (await text("#waveNotchNote")) === "測定していません");
   await waitFor(`/許可されていません/.test(document.getElementById("status").textContent)`, "許可なしの文");
-  check("C1 カメラが許可されない時は、理由が出て、「止める」は押せない", await ev(`document.getElementById("pause").disabled`));
+  check("C1 カメラが許可されない時は、理由が出て、測定開始は押せない", await ev(`document.getElementById("measure").disabled`));
   }
   check("C2 外部への通信がない", [...hosts].every((h) => h === "127.0.0.1:" + HTTP_PORT), [...hosts].join(" "));
   check("C3 画面のエラーがない", pageErrors.length === 0, pageErrors.join(" | "));
