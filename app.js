@@ -15,10 +15,10 @@ import { smallSize, backgroundFilter, createShake, createSteadyShoulder, shakeSu
 import { bridgeRegion, createBridgeTracker } from "./nose.mjs";
 import { PLACES, defaultPlaces, readPlaces, usedSides, usesBody, anyPlace, placesText, hiddenParts } from "./places.mjs";
 import { createProjection } from "./projection.mjs";
-import { collectItems, mergeRates, mergeText } from "./merge.mjs";
+import { MERGE, collectItems, mergeRates, mergeText } from "./merge.mjs";
 import { MEASURE, KEYS, pointFilter, lineWarning, resultText, waveText, projectionText, bandFilter, circlesFilter, compareShoulderProj, compareBridgeProj, rateLabel, compareText, shoulderWaveText, compareShoulder, extraWaveText, extraResultText, compareExtra, peakLabel, fixedLabel } from "./measure.mjs";
 
-export const VERSION = "M2-23";
+export const VERSION = "M2-24";
 const PARAMS = new URLSearchParams(location.search);
 const REC_SEC = Math.min(120, Math.max(10, Number(PARAMS.get("sec")) || MEASURE.seconds));   // ?sec= は試験用
 const PREP_SEC = Math.min(10, Math.max(0, PARAMS.get("prep") ? Number(PARAMS.get("prep")) || 0 : MEASURE.prepare));   // ?prep= は試験用
@@ -539,6 +539,27 @@ function showMerged() {
   setText("mergedUnit", number ? "回/分" + (m.level === "ok" ? "" : "(参考)") : "");
   setText("mergedNote", t.note);
   $("merged").className = number ? m.level : "word";
+  $("mergedSpec").hidden = $("mergedLegend").hidden = !number;
+  if (number) drawMerged(m);
+}
+
+// まとめの回数の曲線。太い線 = 重みをつけて平均したスペクトル、細い線 = 元の結果(違う回数は橙)、帯 = 同じとみなす幅
+function drawMerged(m) {
+  const c = $("mergedSpec"), g = c.getContext("2d"), W = c.width, H = c.height, top0 = 30, base = H - 30;
+  const from = 5, to = 42, px = (bpm) => ((bpm - from) / (to - from)) * (W - 1), inRange = (f) => f >= BR.lo - 1e-9 && f <= BR.hi + 1e-9;   // 線は、回数を探す範囲(6〜40回)だけ描く
+  // 平均の前と同じく、呼吸の速さの範囲の合計を 1 にそろえる
+  const points = (sp) => { const total = sp.freqs.reduce((s, f, k) => s + (inRange(f) ? sp.power[k] : 0), 0) || 1; return sp.freqs.map((f, k) => ({ f, bpm: f * 60, p: sp.power[k] / total })).filter((p) => inRange(p.f)); };
+  const thin = m.items.map((it) => ({ near: it.near, pts: points(it.spectrum) })), main = points(m.spectrum);
+  const top = Math.max(...[main, ...thin.map((t) => t.pts)].flatMap((pts) => pts.map((p) => p.p))) || 1;
+  const line = (pts, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); pts.forEach((p, i) => { const x = px(p.bpm), y = base - Math.min(1.05, p.p / top) * (base - top0); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); };
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = "rgba(105, 219, 124, 0.22)"; g.fillRect(px(m.rate - MERGE.agreeBand), top0, px(m.rate + MERGE.agreeBand) - px(m.rate - MERGE.agreeBand), base - top0);
+  g.strokeStyle = "#2c3746"; g.fillStyle = "#9aa8ba"; g.font = "20px sans-serif"; g.lineWidth = 1;
+  for (let b = 10; b <= 40; b += 10) { g.beginPath(); g.moveTo(px(b), top0); g.lineTo(px(b), base); g.stroke(); g.fillText(b + "回", px(b) - 16, H - 7); }
+  for (const t of thin) line(t.pts, t.near ? "rgba(154, 168, 186, 0.75)" : "#ff922b", 1.5);
+  line(main, "#ffffff", 4);
+  const text = "▼ " + m.rate.toFixed(1) + "回/分";
+  g.fillStyle = "#ffffff"; g.font = "bold 22px sans-serif"; g.fillText(text, Math.max(2, Math.min(W - g.measureText(text).width - 4, px(m.rate) - 8)), 22);
 }
 
 function showBreath() {

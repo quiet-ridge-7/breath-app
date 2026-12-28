@@ -34,6 +34,8 @@ const item = (name, bpm, opt) => ({ name, avg: fake(bpm, opt) });
 {
   const one = mergeRates([item("a", 15)]), text = mergeText(one);
   check("G6 1か所だけなら、「参考」で出して、1個だけだと伝える", one.level === "ref" && Math.abs(one.rate - 15) <= 1 && /\(参考\)$/.test(text.main) && /1 個だけ/.test(text.note), JSON.stringify([one.rate, one.level, text]));
+  const x = mergeRates([item("a", 15, { seed: 1 }), item("b", 15, { seed: 2 }), item("c", 27, { seed: 3, peak: 0.5, ok: false })]);
+  check("G11 曲線を描くために、元の結果と、同じかどうかを返す", x.items.map((i) => i.name + (i.near ? "+" : "-")).join() === "a+,b+,c-" && x.items.every((i) => i.spectrum.power.length > 0), JSON.stringify(x.items.map((i) => [i.name, i.near])));
   check("G7 何もなければ、測れません", mergeRates([]).rate === null && mergeText(null).main === "測れません", "");
 }
 {

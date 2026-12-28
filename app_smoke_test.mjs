@@ -324,7 +324,7 @@ try {
   check("M1 枠が固定される前は、「測定開始」が押せない", await ev(`document.getElementById("measure").disabled`) && /測定開始\(28秒\)/.test(await text("#measure")));
   const merged = () => ev(`(() => { const b = document.getElementById("merged"), r = b.getBoundingClientRect(), t = (i) => document.getElementById(i).textContent; return { first: document.body.firstElementChild === b, rate: t("mergedRate"), unit: t("mergedUnit"), note: t("mergedNote"), cls: b.className, shown: r.height > 0, inView: r.top >= -1 && r.bottom <= window.innerHeight + 1, size: parseFloat(getComputedStyle(document.getElementById("mergedRate")).fontSize) }; })()`);
   const mg0 = await merged();
-  check("MG1 まとめの呼吸数の欄は、画面の一番上にある。測定の前は「—」", mg0.first && mg0.shown && mg0.inView && mg0.rate === "—" && mg0.unit === "", JSON.stringify(mg0));
+  check("MG1 まとめの呼吸数の欄は、画面の一番上にある。測定の前は「—」", mg0.first && mg0.shown && mg0.inView && mg0.rate === "—" && mg0.unit === "" && (await ev(`getComputedStyle(document.getElementById("mergedSpec")).display === "none"`)), JSON.stringify(mg0));
   await setFace({ cx: 320, top: 73, h: 160, w: 120 });
   await waitFor(`window.__breath2().locked && !document.getElementById("measure").disabled && window.__breath2().collarInfo?.sure`, "固定と襟の線", 10000);
   await sleep(500);
@@ -358,6 +358,14 @@ try {
   check("MG3 測定の後、一番上に 15 ± 1 回/分が大きく出る(緑の枠、そろった数の説明)", Math.abs(Number(mg.rate) - 15) <= 1 && mg.unit === "回/分" && mg.cls === "ok" && mg.size >= 60 && /^使った結果 \d+ 個のうち \d+ 個が同じ回数$/.test(mg.note) && sum.used >= 4 && mg.inView, JSON.stringify([mg, sum]));
   await click("details"); await sleep(200);
   check("MG4 「計算結果を隠す」でも、まとめの呼吸数は残る", (await merged()).shown && (await merged()).rate === mg.rate);
+  const curve = () => ev(`(() => { const c = document.getElementById("mergedSpec"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0, grey = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) white++; else if (Math.abs(d[i] - 154) < 45 && d[i + 2] > d[i]) grey++; } const r = c.getBoundingClientRect(); return { hidden: c.hidden, shown: getComputedStyle(c).display !== "none", white, grey, fits: r.right <= innerWidth + 1, legend: getComputedStyle(document.getElementById("mergedLegend")).display !== "none" }; })()`);
+  const cv = await curve();
+  check("MG6 まとめの回数の下に、曲線(太い白と、細い元の結果)と説明が出る。計算結果を隠していても出る", !cv.hidden && cv.shown && cv.legend && cv.white > 300 && cv.grey > 300 && cv.fits, JSON.stringify(cv));
+  if (process.env.SHOT) for (const [name, width, height, mobile] of [["merged_pc", 1200, 900, false], ["merged_phone", 390, 844, true]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }); await ev(`scrollTo(0, 0); true`); await sleep(500);
+    fs.writeFileSync(path.join(process.env.SHOT, name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
   await click("details"); await sleep(200);
   const waves = await ev(`["waveNeck","waveNotch"].map((id) => { const c = document.getElementById(id), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 100) n++; return n; })`);
   check("M8 2つの波形が描かれる", waves.every((n) => n > 500), JSON.stringify(waves));
